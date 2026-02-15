@@ -23,6 +23,7 @@ import { generateTalentsForCountry, generateGlobalNews, generateRandomEvent, gen
 import { INITIAL_BUDGET, INITIAL_REPUTATION, ACHIEVEMENTS, MARKET_TRENDS } from './constants';
 import { Loader2, Music, Building2, Calendar, ShoppingBag, Zap, Gamepad2, Crown, Scroll, Cloud, Save, BarChart3, Trophy, Menu, X } from 'lucide-react';
 import subscriptionService from './services/subscriptionService';
+import { applyExperience } from './utils/artistProgression';
 import SubscriptionPage from './components/SubscriptionPage';
 
 const App: React.FC = () => {
@@ -177,17 +178,19 @@ const App: React.FC = () => {
               // Budget increases by revenue minus the amount taken to recoup the advance
               newState.budget += (release.revenue || 0) - recoupedFromThisRelease;
 
-              const updatedArtist = {
+              // Apply base updates then apply XP/progression
+              const baseArtist = {
                 ...a,
                 totalRevenue: (a.totalRevenue || 0) + (release.revenue || 0),
                 popularity: Math.min(100, (a.popularity || 0) + (release.buzz / 12)),
                 releaseHistory: [release, ...a.releaseHistory],
                 relationship: Math.min(100, a.relationship + (release.buzz > 40 ? 4 : -6)),
-                experience: a.experience + 50,
                 mood: Math.min(100, a.mood + 10),
                 energy: Math.max(0, a.energy - 20),
                 currentContract: contract
-              };
+              } as any;
+
+              const updatedArtist = applyExperience(baseArtist, 50);
 
               // If recoup complete, notify
               if (contract && (contract.recoupedAmount || 0) >= (contract.advance || 0) && (contract.advance || 0) > 0) {
@@ -407,10 +410,10 @@ const App: React.FC = () => {
       if (event.rewards.reputation) newState.reputation += event.rewards.reputation;
 
       // Distribuer l'XP aux artistes participants
-      if (event.rewards.experience) {
+        if (event.rewards.experience) {
         newState.signedArtists = newState.signedArtists.map(artist => {
           if (event.participants.includes(artist.id)) {
-            return { ...artist, experience: artist.experience + event.rewards.experience! };
+            return applyExperience(artist, event.rewards.experience!);
           }
           return artist;
         });
@@ -504,7 +507,7 @@ const App: React.FC = () => {
       budget: prev.budget + result.reward,
       signedArtists: prev.signedArtists.map(artist =>
         artist.id === selectedArtistForGame.id
-          ? { ...artist, experience: artist.experience + result.experience }
+          ? applyExperience(artist, result.experience)
           : artist
       ),
       notifications: [...prev.notifications, `Mini-jeu terminé ! +${result.reward}€ et +${result.experience} XP`].slice(-5)
