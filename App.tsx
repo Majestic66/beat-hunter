@@ -25,6 +25,7 @@ import { Loader2, Music, Building2, Calendar, ShoppingBag, Zap, Gamepad2, Crown,
 import subscriptionService from './services/subscriptionService';
 import { applyExperience } from './utils/artistProgression';
 import skillsService from './utils/skillsService';
+import TrainingModal from './components/TrainingModal';
 import SubscriptionPage from './components/SubscriptionPage';
 
 const App: React.FC = () => {
@@ -147,6 +148,7 @@ const App: React.FC = () => {
   const [showCareerMode, setShowCareerMode] = useState(false);
   const [showTourPlanner, setShowTourPlanner] = useState(false);
   const [showSubscriptionPage, setShowSubscriptionPage] = useState(false);
+  const [showTrainingModal, setShowTrainingModal] = useState(false);
 
   const handleUpdateState = (update: any) => {
     setGameState(prev => {
@@ -191,9 +193,16 @@ const App: React.FC = () => {
                 currentContract: contract
               } as any;
 
-              let updatedArtist = applyExperience(baseArtist, 50);
-              // Allocate skill XP from this release
-              updatedArtist = skillsService.allocateSkillXPForRelease(updatedArtist, release);
+                let updatedArtist = applyExperience(baseArtist, 50);
+                // Allocate skill XP from this release and notify on level ups
+                const res = skillsService.allocateSkillXPForRelease(updatedArtist, release);
+                if (res.reports && res.reports.length > 0) {
+                  newState.notifications = [
+                    ...newState.notifications,
+                    ...res.reports.map(r => `${baseArtist.name} a monté ${r.type} ${r.oldLevel} → ${r.newLevel}`)
+                  ].slice(-5 - res.reports.length);
+                }
+                updatedArtist = res.artist;
 
               // If recoup complete, notify
               if (contract && (contract.recoupedAmount || 0) >= (contract.advance || 0) && (contract.advance || 0) > 0) {
@@ -409,7 +418,7 @@ const App: React.FC = () => {
     // Participer à l'événement
     setGameState(prev => {
       const newState = { ...prev };
-      if (event.rewards.budget) newState.budget += event.rewards.budget;
+              if (event.rewards.budget) newState.budget += event.rewards.budget;
       if (event.rewards.reputation) newState.reputation += event.rewards.reputation;
 
       // Distribuer l'XP aux artistes participants
@@ -417,7 +426,15 @@ const App: React.FC = () => {
         newState.signedArtists = newState.signedArtists.map(artist => {
           if (event.participants.includes(artist.id)) {
             const withXP = applyExperience(artist, event.rewards.experience!);
-            return skillsService.allocateSkillXPForEvent(withXP, event);
+            const res = skillsService.allocateSkillXPForEvent(withXP, event);
+            // push notifications for skill level ups
+            if (res.reports && res.reports.length > 0) {
+              newState.notifications = [
+                ...newState.notifications,
+                ...res.reports.map(r => `${withXP.name} a atteint le niveau ${r.newLevel} en ${r.type}`)
+              ].slice(-5 - res.reports.length);
+            }
+            return res.artist;
           }
           return artist;
         });
@@ -433,6 +450,8 @@ const App: React.FC = () => {
 
   const openSubscriptionPage = () => setShowSubscriptionPage(true);
   const closeSubscriptionPage = () => setShowSubscriptionPage(false);
+  const openTrainingModal = () => setShowTrainingModal(true);
+  const closeTrainingModal = () => setShowTrainingModal(false);
 
   const subscribePremium = async () => {
     // Create mocked checkout session (placeholder for Stripe integration later)
@@ -500,6 +519,39 @@ const App: React.FC = () => {
         return artist;
       })
     }));
+  };
+
+  // Session d'entraînement payante depuis le TrainingModal
+  const handleTrainSession = (artistId: string, skillType: SkillType, _costPlaceholder: number) => {
+    setGameState(prev => {
+      const artist = prev.signedArtists.find(a => a.id === artistId);
+      if (!artist) return prev;
+
+      const skill = (artist.skills || []).find(s => s.type === skillType) || { level: 1, experience: 0 } as any;
+      // Cost formula: base + per-level multiplier
+      const cost = 1000 + (skill.level || 1) * 2000;
+      if (prev.budget < cost) {
+        return { ...prev, notifications: [...prev.notifications, `Budget insuffisant pour une session (${cost}€)`].slice(-5) };
+      }
+
+      // XP gain scales with current skill level
+      const xpGain = 40 + (skill.level || 1) * 30;
+
+      // Apply cost and add XP with report
+      const afterBudget = prev.budget - cost;
+      const res = skillsService.addSkillXPWithReport(artist, skillType, xpGain as number);
+
+      const newState = { ...prev, budget: afterBudget } as any;
+      newState.signedArtists = newState.signedArtists.map(a => a.id === artistId ? res.artist : a);
+      if (res.reports && res.reports.length > 0) {
+        newState.notifications = [...newState.notifications, ...res.reports.map(r => `${artist.name} a monté ${r.type} ${r.oldLevel} → ${r.newLevel}`)].slice(-6);
+      } else {
+        newState.notifications = [...newState.notifications, `${artist.name} a gagné ${xpGain} XP en ${skillType}`].slice(-6);
+      }
+
+      // Close modal handled by caller; keep it open state separate
+      return newState;
+    });
   };
 
   // Gestionnaire pour les mini-jeux
@@ -981,6 +1033,17 @@ const App: React.FC = () => {
         )}
 
         {/* Nouvelles modales pour les systèmes avancés */}
+        {showTrainingModal && (
+          <TrainingModal
+            open={showTrainingModal}
+            roster={gameState.signedArtists}
+            onClose={() => setShowTrainingModal(false)}
+            onTrain={(artistId, skill, cost) => {
+              handleTrainSession(artistId, skill, cost);
+              setShowTrainingModal(false);
+            }}
+          />
+        )}
         {showMiniGame && selectedArtistForGame && (
           <MiniGame
             talent={selectedArtistForGame}

@@ -7,9 +7,10 @@ interface SidebarProps {
   gameState: GameState;
   onSelectArtist: (artist: Talent) => void;
   onOpenSubscription?: () => void;
+  onOpenTraining?: () => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ gameState, onSelectArtist, onOpenSubscription }) => {
+const Sidebar: React.FC<SidebarProps> = ({ gameState, onSelectArtist, onOpenSubscription, onOpenTraining }) => {
   return (
     <div className="w-80 h-full glass border-r border-white/10 p-4 md:p-6 flex flex-col gap-4 md:gap-6 overflow-y-auto">
       <div className="flex items-center gap-3 mb-2 md:mb-4">
@@ -80,14 +81,24 @@ const Sidebar: React.FC<SidebarProps> = ({ gameState, onSelectArtist, onOpenSubs
             <span>Jour {gameState.day}</span>
             <span className="text-violet-400 cursor-pointer hover:underline touch-manipulation">Configuration</span>
           </div>
-          {onOpenSubscription && (
-            <button
-              onClick={onOpenSubscription}
-              className="w-full mt-2 py-3 bg-emerald-600 text-white font-black rounded-2xl hover:opacity-90 transition-all"
-            >
-              Passer au Premium
-            </button>
-          )}
+          <div className="flex flex-col gap-2">
+            {onOpenSubscription && (
+              <button
+                onClick={onOpenSubscription}
+                className="w-full py-3 bg-emerald-600 text-white font-black rounded-2xl hover:opacity-90 transition-all"
+              >
+                Passer au Premium
+              </button>
+            )}
+            {onOpenTraining && (
+              <button
+                onClick={onOpenTraining}
+                className="w-full py-3 bg-violet-700 text-white font-black rounded-2xl hover:opacity-90 transition-all"
+              >
+                Sessions Studio
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
