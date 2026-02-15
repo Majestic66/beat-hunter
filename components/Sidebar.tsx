@@ -7,9 +7,10 @@ interface SidebarProps {
   gameState: GameState;
   onSelectArtist: (artist: Talent) => void;
   onRecruitFrench?: () => void;
+  onOpenSubscription?: () => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ gameState, onSelectArtist, onRecruitFrench }) => {
+const Sidebar: React.FC<SidebarProps> = ({ gameState, onSelectArtist, onRecruitFrench, onOpenSubscription }) => {
   return (
     <div className="w-80 h-full glass border-r border-white/10 p-4 md:p-6 flex flex-col gap-4 md:gap-6 overflow-y-auto">
       <div className="flex items-center gap-3 mb-2 md:mb-4">
@@ -86,6 +87,14 @@ const Sidebar: React.FC<SidebarProps> = ({ gameState, onSelectArtist, onRecruitF
               className="w-full mt-2 py-3 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white font-black rounded-2xl hover:opacity-90 transition-all"
             >
               Recruter tous les artistes français
+            </button>
+          )}
+          {onOpenSubscription && (
+            <button
+              onClick={onOpenSubscription}
+              className="w-full mt-2 py-3 bg-emerald-600 text-white font-black rounded-2xl hover:opacity-90 transition-all"
+            >
+              Passer au Premium
             </button>
           )}
         </div>

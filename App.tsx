@@ -22,6 +22,8 @@ import { GameState, Talent, Release, GameEvent, Equipment, Achievement, Skill, S
 import { generateTalentsForCountry, generateGlobalNews, generateRandomEvent, generateCollaboration, generateSpecialization, generateExtendedChatResponse, updateAllSACEMRevenues, ageArtists, calculateSACEMRevenue } from './services/geminiService';
 import { INITIAL_BUDGET, INITIAL_REPUTATION, ACHIEVEMENTS, MARKET_TRENDS } from './constants';
 import { Loader2, Music, Building2, Calendar, ShoppingBag, Zap, Gamepad2, Crown, Scroll, Cloud, Save, BarChart3, Trophy, Menu, X } from 'lucide-react';
+import subscriptionService from './services/subscriptionService';
+import SubscriptionModal from './components/SubscriptionModal';
 
 const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState>({
@@ -142,6 +144,7 @@ const App: React.FC = () => {
   const [showStatisticsSystem, setShowStatisticsSystem] = useState(false);
   const [showCareerMode, setShowCareerMode] = useState(false);
   const [showTourPlanner, setShowTourPlanner] = useState(false);
+  const [showSubscriptionModal, setShowSubscriptionModal] = useState(false);
 
   const handleUpdateState = (update: any) => {
     setGameState(prev => {
@@ -228,6 +231,14 @@ const App: React.FC = () => {
 
   const handleCountryClick = async (countryName: string) => {
     if (isScouting) return;
+    // Block non-France scouting unless premium subscription active
+    if (countryName !== 'France' && !(gameState.subscription && gameState.subscription.active)) {
+      setSelectedCountry(countryName);
+      setGameState(prev => ({ ...prev, notifications: [...prev.notifications, 'Accès restreint : abonnez-vous au Premium pour scouter hors de France.'].slice(-5) }));
+      setShowSubscriptionModal(true);
+      return;
+    }
+
     setSelectedCountry(countryName);
     setIsScouting(true);
     setScoutingResults([]);
@@ -411,6 +422,37 @@ const App: React.FC = () => {
 
       return newState;
     });
+  };
+
+  const openSubscriptionModal = () => setShowSubscriptionModal(true);
+  const closeSubscriptionModal = () => setShowSubscriptionModal(false);
+
+  const subscribePremium = async () => {
+    // Create mocked checkout session (placeholder for Stripe integration later)
+    try {
+      const session = await subscriptionService.createCheckoutSession('premium', 399);
+      // For now, mark subscription active locally and set expiry to 7 days
+      const now = Date.now();
+      const expiresAt = now + 7 * 24 * 60 * 60 * 1000;
+      setGameState(prev => ({
+        ...prev,
+        subscription: {
+          active: true,
+          tier: 'premium',
+          price: 3.99,
+          currency: 'EUR',
+          startedAt: now,
+          expiresAt,
+          interval: 'weekly',
+          providerSessionId: session.sessionId
+        },
+        notifications: [...prev.notifications, "Abonnement Premium activé — accès mondial débloqué."].slice(-5)
+      }));
+      setShowSubscriptionModal(false);
+    } catch (e) {
+      console.error('Subscription failed', e);
+      setGameState(prev => ({ ...prev, notifications: [...prev.notifications, 'Échec de l abonnement. Réessayez.'].slice(-5) }));
+    }
   };
 
   // Achat d'équipement
@@ -679,6 +721,7 @@ const App: React.FC = () => {
           gameState={gameState} 
           onSelectArtist={(artist) => setManagedArtistId(artist.id)}
           onRecruitFrench={recruitAllFrenchArtists}
+          onOpenSubscription={openSubscriptionModal}
         />
       </div>
 
@@ -687,7 +730,9 @@ const App: React.FC = () => {
         <div className="fixed inset-0 z-50 md:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowSidebarMobile(false)} />
           <div className="absolute left-0 top-0 bottom-0 w-80 max-w-full">
-            <Sidebar gameState={gameState} onSelectArtist={(artist) => { setManagedArtistId(artist.id); setShowSidebarMobile(false); }} onRecruitFrench={recruitAllFrenchArtists} />
+            <Sidebar gameState={gameState} onSelectArtist={(artist) => { setManagedArtistId(artist.id); setShowSidebarMobile(false); }} onRecruitFrench={recruitAllFrenchArtists} onOpenSubscription={openSubscriptionModal} />
+            <SubscriptionModal open={showSubscriptionModal} onClose={closeSubscriptionModal} onSubscribe={subscribePremium} price={3.99} />
+            <SubscriptionModal open={showSubscriptionModal} onClose={closeSubscriptionModal} onSubscribe={subscribePremium} price={3.99} />
           </div>
         </div>
       )}

@@ -223,6 +223,18 @@ export interface GameState {
   totalEarnings: number;
   fans: number;
   experience: number;
+  subscription?: Subscription;
+}
+
+export interface Subscription {
+  active: boolean;
+  tier?: 'premium' | 'standard' | string | null;
+  price?: number; // in euros
+  currency?: string;
+  startedAt?: number; // timestamp
+  expiresAt?: number; // timestamp
+  interval?: 'weekly' | 'monthly' | 'yearly' | null;
+  providerSessionId?: string | null; // for future Stripe session id
 }
 
 // Nouveaux types pour les systèmes ajoutés
