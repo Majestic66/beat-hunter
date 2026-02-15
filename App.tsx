@@ -23,7 +23,7 @@ import { generateTalentsForCountry, generateGlobalNews, generateRandomEvent, gen
 import { INITIAL_BUDGET, INITIAL_REPUTATION, ACHIEVEMENTS, MARKET_TRENDS } from './constants';
 import { Loader2, Music, Building2, Calendar, ShoppingBag, Zap, Gamepad2, Crown, Scroll, Cloud, Save, BarChart3, Trophy, Menu, X } from 'lucide-react';
 import subscriptionService from './services/subscriptionService';
-import SubscriptionModal from './components/SubscriptionModal';
+import SubscriptionPage from './components/SubscriptionPage';
 
 const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState>({
@@ -144,7 +144,7 @@ const App: React.FC = () => {
   const [showStatisticsSystem, setShowStatisticsSystem] = useState(false);
   const [showCareerMode, setShowCareerMode] = useState(false);
   const [showTourPlanner, setShowTourPlanner] = useState(false);
-  const [showSubscriptionModal, setShowSubscriptionModal] = useState(false);
+  const [showSubscriptionPage, setShowSubscriptionPage] = useState(false);
 
   const handleUpdateState = (update: any) => {
     setGameState(prev => {
@@ -235,7 +235,7 @@ const App: React.FC = () => {
     if (countryName !== 'France' && !(gameState.subscription && gameState.subscription.active)) {
       setSelectedCountry(countryName);
       setGameState(prev => ({ ...prev, notifications: [...prev.notifications, 'Accès restreint : abonnez-vous au Premium pour scouter hors de France.'].slice(-5) }));
-      setShowSubscriptionModal(true);
+      setShowSubscriptionPage(true);
       return;
     }
 
@@ -424,8 +424,8 @@ const App: React.FC = () => {
     });
   };
 
-  const openSubscriptionModal = () => setShowSubscriptionModal(true);
-  const closeSubscriptionModal = () => setShowSubscriptionModal(false);
+  const openSubscriptionPage = () => setShowSubscriptionPage(true);
+  const closeSubscriptionPage = () => setShowSubscriptionPage(false);
 
   const subscribePremium = async () => {
     // Create mocked checkout session (placeholder for Stripe integration later)
@@ -448,7 +448,7 @@ const App: React.FC = () => {
         },
         notifications: [...prev.notifications, "Abonnement Premium activé — accès mondial débloqué."].slice(-5)
       }));
-      setShowSubscriptionModal(false);
+      setShowSubscriptionPage(false);
     } catch (e) {
       console.error('Subscription failed', e);
       setGameState(prev => ({ ...prev, notifications: [...prev.notifications, 'Échec de l abonnement. Réessayez.'].slice(-5) }));
@@ -720,8 +720,7 @@ const App: React.FC = () => {
         <Sidebar 
           gameState={gameState} 
           onSelectArtist={(artist) => setManagedArtistId(artist.id)}
-          onRecruitFrench={recruitAllFrenchArtists}
-          onOpenSubscription={openSubscriptionModal}
+          onOpenSubscription={openSubscriptionPage}
         />
       </div>
 
@@ -730,11 +729,13 @@ const App: React.FC = () => {
         <div className="fixed inset-0 z-50 md:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowSidebarMobile(false)} />
           <div className="absolute left-0 top-0 bottom-0 w-80 max-w-full">
-            <Sidebar gameState={gameState} onSelectArtist={(artist) => { setManagedArtistId(artist.id); setShowSidebarMobile(false); }} onRecruitFrench={recruitAllFrenchArtists} onOpenSubscription={openSubscriptionModal} />
-            <SubscriptionModal open={showSubscriptionModal} onClose={closeSubscriptionModal} onSubscribe={subscribePremium} price={3.99} />
-            <SubscriptionModal open={showSubscriptionModal} onClose={closeSubscriptionModal} onSubscribe={subscribePremium} price={3.99} />
+            <Sidebar gameState={gameState} onSelectArtist={(artist) => { setManagedArtistId(artist.id); setShowSidebarMobile(false); }} onOpenSubscription={openSubscriptionPage} />
           </div>
         </div>
+      )}
+
+      {showSubscriptionPage && (
+        <SubscriptionPage onClose={closeSubscriptionPage} onSubscribe={subscribePremium} price={3.99} />
       )}
 
       <main className="flex-1 relative flex flex-col h-full overflow-hidden">
