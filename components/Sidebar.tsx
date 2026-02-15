@@ -6,9 +6,10 @@ import { DollarSign, Award, Users, Music, TrendingUp, Play } from 'lucide-react'
 interface SidebarProps {
   gameState: GameState;
   onSelectArtist: (artist: Talent) => void;
+  onRecruitFrench?: () => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ gameState, onSelectArtist }) => {
+const Sidebar: React.FC<SidebarProps> = ({ gameState, onSelectArtist, onRecruitFrench }) => {
   return (
     <div className="w-80 h-full glass border-r border-white/10 p-4 md:p-6 flex flex-col gap-4 md:gap-6 overflow-y-auto">
       <div className="flex items-center gap-3 mb-2 md:mb-4">
@@ -74,9 +75,19 @@ const Sidebar: React.FC<SidebarProps> = ({ gameState, onSelectArtist }) => {
       </div>
 
       <div className="mt-auto pt-4 md:pt-6 border-t border-white/10">
-        <div className="flex items-center justify-between text-[10px] text-slate-500 uppercase font-bold tracking-widest">
-          <span>Jour {gameState.day}</span>
-          <span className="text-violet-400 cursor-pointer hover:underline touch-manipulation">Configuration</span>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between text-[10px] text-slate-500 uppercase font-bold tracking-widest">
+            <span>Jour {gameState.day}</span>
+            <span className="text-violet-400 cursor-pointer hover:underline touch-manipulation">Configuration</span>
+          </div>
+          {onRecruitFrench && (
+            <button
+              onClick={onRecruitFrench}
+              className="w-full mt-2 py-3 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white font-black rounded-2xl hover:opacity-90 transition-all"
+            >
+              Recruter tous les artistes français
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
+import FRENCH_ARTISTS from './utils/randomArtistSelectorFrance';
 import WorldMap from './components/WorldMap';
 import TalentCard from './components/TalentCard';
 import NegotiationModal from './components/NegotiationModal';
@@ -17,7 +18,7 @@ import SaveLoadSystem from './components/SaveLoadSystem';
 import StatisticsSystem from './components/StatisticsSystem';
 import CareerMode from './components/CareerMode';
 import TourPlanner from './components/TourPlanner';
-import { GameState, Talent, Release, GameEvent, Equipment, Achievement, Skill, SkillType, RivalLabel, Quest, WeatherEffect, CareerMilestone, MiniGameResult, Contract } from './types';
+import { GameState, Talent, Release, GameEvent, Equipment, Achievement, Skill, SkillType, RivalLabel, Quest, WeatherEffect, CareerMilestone, MiniGameResult, Contract, Personality } from './types';
 import { generateTalentsForCountry, generateGlobalNews, generateRandomEvent, generateCollaboration, generateSpecialization, generateExtendedChatResponse, updateAllSACEMRevenues, ageArtists, calculateSACEMRevenue } from './services/geminiService';
 import { INITIAL_BUDGET, INITIAL_REPUTATION, ACHIEVEMENTS, MARKET_TRENDS } from './constants';
 import { Loader2, Music, Building2, Calendar, ShoppingBag, Zap, Gamepad2, Crown, Scroll, Cloud, Save, BarChart3, Trophy, Menu, X } from 'lucide-react';
@@ -299,6 +300,80 @@ const App: React.FC = () => {
     }));
     setActiveNegotiation(null);
     setScoutingResults(prev => prev.filter(t => t.id !== activeNegotiation.id));
+  };
+
+  const recruitAllFrenchArtists = () => {
+    // Build full Talent entries from the partial descriptors
+    const now = Date.now();
+    const existingNames = new Set(gameState.signedArtists.map(a => (a.name || '').toLowerCase().trim()));
+    const newOnes = FRENCH_ARTISTS.filter(p => p.name && !existingNames.has((p.name || '').toLowerCase().trim()));
+    if (newOnes.length === 0) {
+      setGameState(prev => ({ ...prev, notifications: [...prev.notifications, 'Aucun artiste français restant à recruter.'].slice(-5) }));
+      return;
+    }
+
+    const created = newOnes.map((p, i) => {
+      const idBase = (p.name || 'artist').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const id = `${idBase}-${now}-${i}`;
+      const skills = [
+        { type: SkillType.Production, level: 1, experience: 0 },
+        { type: SkillType.Songwriting, level: 1, experience: 0 },
+        { type: SkillType.Performance, level: 1, experience: 0 },
+        { type: SkillType.Marketing, level: 1, experience: 0 },
+        { type: SkillType.Networking, level: 1, experience: 0 },
+        { type: SkillType.Innovation, level: 1, experience: 0 }
+      ];
+
+      const advance = 0;
+      const royalty = 12;
+
+      const talent = {
+        id,
+        name: p.name || `Artiste ${i}`,
+        age: Math.floor(Math.random() * 18) + 18,
+        country: 'France',
+        genre: (p.genre as any) || undefined,
+        potential: Math.floor(Math.random() * 40) + 60,
+        fame: Math.floor(Math.random() * 20),
+        charisma: Math.floor(Math.random() * 50) + 50,
+        personality: Personality.Creative,
+        bio: p.bio || '',
+        avatar: p.avatar || '/artist-photos/default.jpg',
+        requestedAdvance: advance,
+        requestedRoyalty: royalty,
+        totalRevenue: 0,
+        popularity: Math.floor(Math.random() * 40) + 20,
+        relationship: 60,
+        releaseHistory: [],
+        currentContract: {
+          artistId: id,
+          advance,
+          royalty,
+          duration: 24,
+          status: 'active',
+          recoupmentRate: 1,
+          exclusivity: true,
+          optionPeriods: 0,
+          buyout: 0,
+          recoupedAmount: 0
+        },
+        level: 1,
+        experience: 0,
+        skills,
+        mood: 80,
+        energy: 100,
+        achievements: [],
+        collaborations: []
+      } as any;
+
+      return talent;
+    });
+
+    setGameState(prev => ({
+      ...prev,
+      signedArtists: [...prev.signedArtists, ...created],
+      notifications: [...prev.notifications, `Recrutement : ${created.length} artistes français signés !`].slice(-5)
+    }));
   };
 
   // Gestion des événements
@@ -603,6 +678,7 @@ const App: React.FC = () => {
         <Sidebar 
           gameState={gameState} 
           onSelectArtist={(artist) => setManagedArtistId(artist.id)}
+          onRecruitFrench={recruitAllFrenchArtists}
         />
       </div>
 
@@ -611,7 +687,7 @@ const App: React.FC = () => {
         <div className="fixed inset-0 z-50 md:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowSidebarMobile(false)} />
           <div className="absolute left-0 top-0 bottom-0 w-80 max-w-full">
-            <Sidebar gameState={gameState} onSelectArtist={(artist) => { setManagedArtistId(artist.id); setShowSidebarMobile(false); }} />
+            <Sidebar gameState={gameState} onSelectArtist={(artist) => { setManagedArtistId(artist.id); setShowSidebarMobile(false); }} onRecruitFrench={recruitAllFrenchArtists} />
           </div>
         </div>
       )}
