@@ -24,6 +24,7 @@ import { INITIAL_BUDGET, INITIAL_REPUTATION, ACHIEVEMENTS, MARKET_TRENDS } from 
 import { Loader2, Music, Building2, Calendar, ShoppingBag, Zap, Gamepad2, Crown, Scroll, Cloud, Save, BarChart3, Trophy, Menu, X } from 'lucide-react';
 import subscriptionService from './services/subscriptionService';
 import { applyExperience } from './utils/artistProgression';
+import skillsService from './utils/skillsService';
 import SubscriptionPage from './components/SubscriptionPage';
 
 const App: React.FC = () => {
@@ -190,7 +191,9 @@ const App: React.FC = () => {
                 currentContract: contract
               } as any;
 
-              const updatedArtist = applyExperience(baseArtist, 50);
+              let updatedArtist = applyExperience(baseArtist, 50);
+              // Allocate skill XP from this release
+              updatedArtist = skillsService.allocateSkillXPForRelease(updatedArtist, release);
 
               // If recoup complete, notify
               if (contract && (contract.recoupedAmount || 0) >= (contract.advance || 0) && (contract.advance || 0) > 0) {
@@ -413,7 +416,8 @@ const App: React.FC = () => {
         if (event.rewards.experience) {
         newState.signedArtists = newState.signedArtists.map(artist => {
           if (event.participants.includes(artist.id)) {
-            return applyExperience(artist, event.rewards.experience!);
+            const withXP = applyExperience(artist, event.rewards.experience!);
+            return skillsService.allocateSkillXPForEvent(withXP, event);
           }
           return artist;
         });
@@ -507,7 +511,7 @@ const App: React.FC = () => {
       budget: prev.budget + result.reward,
       signedArtists: prev.signedArtists.map(artist =>
         artist.id === selectedArtistForGame.id
-          ? applyExperience(artist, result.experience)
+          ? skillsService.allocateSkillXPForMiniGame(applyExperience(artist, result.experience), result)
           : artist
       ),
       notifications: [...prev.notifications, `Mini-jeu terminé ! +${result.reward}€ et +${result.experience} XP`].slice(-5)
