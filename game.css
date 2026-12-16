@@ -559,32 +559,6 @@ main {
   transition: transform 0.55s cubic-bezier(0.18, 0.67, 0.22, 1);
   overflow: hidden;
 }
-.sleeve {
-  display: grid;
-  place-items: center;
-  text-transform: uppercase;
-  background: linear-gradient(133deg, hsl(var(--h) 92% 64%), hsl(calc(var(--h) + 60) 78% 32%));
-  position: relative;
-  container-type: inline-size;
-}
-.sleeve i {
-  width: 78%;
-  aspect-ratio: 1;
-  position: absolute;
-  border-radius: 50%;
-  background:
-    repeating-radial-gradient(circle, #111117, #111117 3px, #292632 4px),
-    conic-gradient(transparent, #ffffff65, transparent, #ffffff54, transparent);
-  background-blend-mode: screen;
-  box-shadow: 0 6px 26px #0006;
-}
-.sleeve strong {
-  position: relative;
-  font:
-    italic 800 24cqw 'Barlow Condensed',
-    sans-serif;
-  color: hsl(var(--h) 96% 74%);
-}
 .rating,
 .heart,
 .listen,
@@ -1871,5 +1845,104 @@ dialog::backdrop,
 @media (max-width: 368px) {
   .counters button svg {
     display: none;
+  }
+}
+
+.atlas {
+  position: relative;
+  background: #211e2c;
+}
+.atlas img {
+  position: absolute;
+  width: 600%;
+  max-width: none;
+  height: 400%;
+  pointer-events: none;
+}
+.demo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid #ceff6230;
+  border-radius: 14px;
+  background: #ceff620a;
+  margin: 16px 0;
+}
+.demo-toggle {
+  font-size: 13px;
+  color: var(--accent);
+  text-align: left;
+}
+.demo-toggle svg {
+  width: 15px;
+}
+.demo-row span {
+  font: 600 13px var(--face);
+  color: #e2e0eb;
+  margin-left: auto;
+  text-align: right;
+}
+.demo-row .round {
+  width: 34px;
+  height: 34px;
+  border-color: #ceff6233;
+  color: var(--accent);
+}
+.player {
+  width: 420px;
+}
+.player .remix {
+  background: #ceff6212;
+  color: var(--accent);
+}
+.waiting {
+  animation: spin 0.85s linear infinite;
+}
+.player:after {
+  transition: none;
+}
+@media (max-width: 500px) {
+  .player {
+    gap: 8px;
+    padding: 9px;
+  }
+  .demo-row {
+    gap: 7px;
+    padding-left: 9px;
+  }
+  .demo-toggle,
+  .demo-row span {
+    font-size: 12px;
+  }
+  .player .round {
+    height: 36px;
+    width: 36px;
+  }
+  .player p {
+    font-size: 11px;
+  }
+}
+@media (max-width: 365px) {
+  .player .eq {
+    display: none;
+  }
+  .demo-row .round {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.photo-name span.style-name {
+  display: inline-block;
+  white-space: nowrap;
+}
+@media (max-width: 580px) {
+  .cards:not(.picks) .photo-name {
+    right: 42px;
+    left: 9px;
+  }
+  .cards:not(.picks) .photo-name i {
+    margin: 0 2px;
   }
 }

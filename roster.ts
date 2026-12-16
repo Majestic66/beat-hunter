@@ -1,3 +1,4 @@
+import { identify } from './music'
 import { Genre, Personality, SkillType, Talent } from './types'
 import { COUNTRIES } from './constants'
 import { frenchArtistPhotos } from './utils/artistPhotos'
@@ -57,16 +58,16 @@ const catalog = [
 const highlights: [string, number, string, string, number][] = [
   ['Naya Sol', 1, 'R&B', 'Soul française et harmonies nocturnes', 94],
   ['Axel Vane', 0, 'Hip-Hop', 'Rap alternatif aux basses saturées', 88],
-  ['Mika Rei', 2, 'Pop', 'J-pop et synthés acidulés', 91],
+  ['Mika Rei', 2, 'J-Pop', 'J-pop et synthés acidulés', 91],
   ['Kairo B', 4, 'Afrobeat', 'Grooves dansants de Lagos', 86],
   ['Ruby Ash', 6, 'Rock', 'Indie rock et refrains brumeux', 89],
   ['Santo Cruz', 3, 'Trap', 'Trap brésilienne aux textures métalliques', 93],
-  ['Ayana', 9, 'House', 'Amapiano et deep house', 90],
+  ['Ayana', 9, 'Amapiano', 'Amapiano et deep house', 90],
   ['Juno K', 5, 'K-Pop', 'Électro et pop de Séoul', 96],
   ['Dario Lux', 7, 'Reggaeton', 'Rythmes latins et guitare', 85],
-  ['Vega Rosa', 15, 'Pop', 'Pop ibérique et flamenco', 90],
+  ['Vega Rosa', 15, 'Flamenco', 'Pop ibérique et flamenco', 90],
   ['Eden Cole', 10, 'Hip-Hop', 'Rap mélodique de Toronto', 87],
-  ['Liv Zero', 8, 'Électro', 'Techno berlinoise et synthwave', 92],
+  ['Liv Zero', 8, 'Techno', 'Techno berlinoise et synthwave', 92],
 ]
 export function hash(str: string) {
   let h = 2166136261
@@ -95,18 +96,6 @@ export function flag(country: string) {
   }
   return key ? [...iso[key]].map((c) => String.fromCodePoint(c.charCodeAt(0) + 127397)).join('') : ''
 }
-const styles: [RegExp, string][] = [
-  [/trap/i, 'Trap'],
-  [/rap|drill|hip.hop|boom bap/i, 'Hip-Hop'],
-  [/house|amapiano/i, 'House'],
-  [/afro/i, 'Afrobeat'],
-  [/rock|punk|metal/i, 'Rock'],
-  [/reggaet|latino/i, 'Reggaeton'],
-  [/soul|r&b/i, 'R&B'],
-  [/jazz/i, 'Jazz'],
-  [/pop/i, 'Pop'],
-  [/folk|country/i, 'Folk'],
-]
 export const skills = Object.values(SkillType)
 export const skillLabels = ['Production', 'Écriture', 'Scène', 'Promotion', 'Réseau', 'Créativité']
 export type Artist = Talent & { portrait?: number; fans: number; until: number; shows: number }
@@ -158,13 +147,7 @@ const list = catalog.flatMap((entries, country) =>
   entries.map((entry) => {
     const [name, bio] = entry.split(/\s+[–→—-]\s+/)
     const sound = bio || 'Pop alternative'
-    return profile(
-      name.trim(),
-      country,
-      styles.find(([r]) => r.test(sound))?.[1] || 'Électro',
-      sound,
-      65 + (hash(name) % 30),
-    )
+    return profile(name.trim(), country, identify('', sound, markets[country]), sound, 65 + (hash(name) % 30))
   }),
 )
 export const artists = [...new Map([...featured, ...list].map((a) => [a.id, a])).values()]

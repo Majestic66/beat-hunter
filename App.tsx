@@ -33,6 +33,8 @@ import {
   Trash2,
   ArrowUpRight,
   RotateCcw,
+  Shuffle,
+  LoaderCircle,
   RefreshCcw,
   Music2,
   Menu,
@@ -45,6 +47,8 @@ import {
   PenLine,
 } from 'lucide-react'
 import { Artist, artists, flag, markets, skillLabels, skills, hash } from './roster'
+import { identify } from './music'
+import { portraitIds } from './portraits'
 import * as E from './engine'
 import { Game, Track, fmt, money, short, active, goals, addLog, fans, streams, shows } from './engine'
 import * as audio from './sound'
@@ -85,25 +89,48 @@ const uid = (s: string) =>
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+const tiles = new Map(portraitIds.map((id, i) => [id, i]))
+const byName = new Map(artists.map((a) => [a.name, a]))
 function Portrait({ a }: { a: Artist }) {
-  const [failed, set] = useState(false)
-  if (a.portrait != null)
+  const canonical = byName.get(a.name) || a
+  const [failed, set] = useState('')
+  const index = tiles.get(canonical.id)
+  if (index !== undefined) {
+    const url = '/art/faces-' + Math.floor(index / 24) + '.webp'
+    if (failed !== url)
+      return (
+        <div className="portrait atlas">
+          <img
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            src={url}
+            style={{ left: -100 * (index % 6) + '%', top: -100 * (Math.floor(index / 6) % 4) + '%' }}
+            onError={() => set(url)}
+          />
+        </div>
+      )
+  }
+  if (canonical.avatar?.startsWith('/artist-photos/') && failed !== canonical.avatar)
     return (
-      <div
+      <img
         className="portrait"
-        style={{
-          backgroundImage: 'url(/art/roster.webp)',
-          backgroundPosition: ((a.portrait % 4) * 100) / 3 + '% ' + Math.floor(a.portrait / 4) * 50 + '%',
-        }}
+        src={canonical.avatar}
+        loading="lazy"
+        onError={() => set(canonical.avatar)}
+        alt=""
       />
     )
-  if (a.avatar?.startsWith('/artist-photos/') && !failed)
-    return <img className="portrait" src={a.avatar} loading="lazy" onError={() => set(true)} alt="" />
+  const n = canonical.portrait ?? hash(a.name) % 12
   return (
-    <div className="portrait sleeve" style={{ '--h': hash(a.name) % 360 } as any}>
-      <i />
-      <strong>{a.name.slice(0, 2)}</strong>
-    </div>
+    <div
+      className="portrait"
+      style={{
+        backgroundImage: 'url(/art/roster.webp)',
+        backgroundPosition: ((n % 4) * 100) / 3 + '% ' + Math.floor(n / 4) * 50 + '%',
+      }}
+    />
   )
 }
 function Meter({ v, max = 100 }: { v: number; max?: number }) {
@@ -146,7 +173,7 @@ function Equalizer() {
     </span>
   )
 }
-function Contract({ a, act, g, close }: any) {
+function Contract({ a, act, g, close, demo }: any) {
   const [rate, setRate] = useState(a.requestedRoyalty),
     [duration, setDuration] = useState(30),
     [price, setPrice] = useState(E.demand(a, rate, 30))
@@ -163,6 +190,7 @@ function Contract({ a, act, g, close }: any) {
           <p>{a.bio}</p>
         </div>
       </div>
+      {demo}
       <div className="stats">
         {[
           ['Potentiel', a.potential + '/100'],
@@ -338,24 +366,33 @@ function App() {
     [pattern, B] = useState<Beat | null>(null)
   const [venue, V] = useState(0),
     [route, R] = useState<string[]>([]),
-    [playing, A] = useState<{ id: string; name: string; a: Artist; beat: Beat } | null>(null)
+    [playing, A] = useState<{
+      id: string
+      name: string
+      a: Artist
+      beat: Beat
+      pending: boolean
+      demo: boolean
+    } | null>(null)
+  const demos = useRef(new Map<string, Beat>())
   const [last, Last] = useState<Track | null>(null),
     [newName, N] = useState('')
   const available = g.team.filter((a) => active(g, a))
   const a = g.team.find((t) => t.id === selected) || available[0] || g.team[0]
-  const beat = pattern || (a ? beatFor(a.name, a.genre) : beatFor('intro', 'Pop'))
+  const beat =
+    pattern ||
+    (a ? demos.current.get(a.id) || beatFor(a.name, a.genre, a.bio, a.country) : beatFor('intro', 'Pop'))
   const free = artists.filter((t) => !g.team.some((b) => b.name === t.name))
   const options = free.filter(
     (t) =>
       (!market || t.country === market) &&
       (!genre || genre === t.genre) &&
       (!liked || g.likes.includes(t.id)) &&
-      uid(t.name + ' ' + t.bio + ' ' + t.country).includes(uid(needle)),
+      uid(t.name + ' ' + t.bio + ' ' + t.genre + ' ' + t.country).includes(uid(needle)),
   )
   if (sort === 'Potentiel') options.sort((a, b) => b.potential - a.potential)
   if (sort === 'Prime') options.sort((a, b) => a.requestedAdvance - b.requestedAdvance)
-  const photos = free.filter((t) => t.portrait != null || !!t.avatar)
-  const pool = photos.length >= 4 ? photos : free
+  const pool = free
   const picks = Array.from(
     { length: Math.min(pool.length, 4) },
     (_, i) => pool[(i + offset + 4 * (g.day - 1)) % pool.length],
@@ -414,21 +451,74 @@ function App() {
       document.removeEventListener('visibilitychange', hidden)
     }
   }, [])
-  function listen(artist: Artist, track?: Track, studio = false) {
+  function listen(artist: Artist, track?: Track, studio = false, shuffle = false) {
     const id = studio ? 'studio' : track?.id || artist.id
-    if (playing?.id === id) return stop()
-    const b = studio ? beat : track?.beat || beatFor(artist.name, artist.genre)
-    try {
-      audio.play(b, (n) => {
-        document.documentElement.style.setProperty('--step', (n + 1) * 6.25 + '%')
-        document.querySelectorAll('.lit').forEach((el) => el.classList.remove('lit'))
-        if (studio)
-          document.querySelectorAll('[data-tick="' + n + '"]').forEach((el) => el.classList.add('lit'))
-      })
-      A({ a: artist, beat: b, id, name: studio ? 'Session studio' : track?.name || 'Démo instrumentale' })
-    } catch {
-      status('Lecture audio indisponible sur ce navigateur.', false)
+    if (!shuffle && playing?.id === id) return stop()
+    stop()
+    const demo = !studio && !track
+    const b = studio
+      ? beat
+      : track
+        ? { ...track.beat, style: track.beat.style ?? identify(artist.genre, artist.bio, artist.country) }
+        : audio.demoFor(artist)
+    if (demo) demos.current.set(artist.id, b)
+    if (msg.startsWith('Lecture interrompue')) T('')
+    const name = studio ? 'Session studio' : track?.name || b.style || artist.genre
+    A({ a: artist, beat: b, id, name, pending: true, demo })
+    const fail = () => {
+      stop()
+      T('Lecture interrompue. Appuie à nouveau sur Écouter pour relancer le son.')
+      clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => T(''), 5200)
     }
+    try {
+      audio.play(b, studio ? 'studio' : demo ? 'demo' : 'track', {
+        ready: () => A((item) => (item && item.id === id ? { ...item, pending: false } : item)),
+        end: stop,
+        fail,
+        step: (n, progress) => {
+          document.documentElement.style.setProperty('--step', progress * 100 + '%')
+          if (studio) {
+            document.querySelectorAll('.lit').forEach((el) => el.classList.remove('lit'))
+            document.querySelectorAll('[data-tick="' + n + '"]').forEach((el) => el.classList.add('lit'))
+          }
+        },
+      })
+    } catch {
+      fail()
+    }
+  }
+  function preview(artist: Artist) {
+    const live = playing?.id === artist.id ? playing : null
+    return (
+      <div className="demo-row">
+        <button className="demo-toggle" onClick={() => listen(artist)}>
+          {live ? (
+            live.pending ? (
+              <LoaderCircle className="waiting" />
+            ) : (
+              <Pause fill="currentColor" />
+            )
+          ) : (
+            <Play fill="currentColor" />
+          )}
+          {live ? (live.pending ? 'Préparation…' : 'Arrêter') : 'Écouter la démo'}
+        </button>
+        <span>
+          {live
+            ? live.beat.style + ' · ' + live.beat.bpm + ' BPM'
+            : identify(artist.genre, artist.bio, artist.country)}
+        </span>
+        <button
+          className="round"
+          aria-label="Nouvel extrait"
+          title="Nouvel extrait"
+          onClick={() => listen(artist, undefined, false, true)}
+        >
+          <Shuffle />
+        </button>
+      </div>
+    )
   }
   function setBeat(b: Beat) {
     B(b)
@@ -541,13 +631,25 @@ function App() {
               <Heart size={17} fill={g.likes.includes(t.id) ? 'currentColor' : 'none'} />
             </button>
           )}
-          <button className="listen" aria-label={'Écouter ' + t.name} onClick={() => listen(t)}>
-            {playing?.id === t.id ? <Equalizer /> : <Play fill="currentColor" />}
+          <button
+            className="listen"
+            aria-label={(playing?.id === t.id ? 'Arrêter ' : 'Écouter ') + t.name}
+            onClick={() => listen(t)}
+          >
+            {playing?.id === t.id ? (
+              playing.pending ? (
+                <LoaderCircle className="waiting" />
+              ) : (
+                <Equalizer />
+              )
+            ) : (
+              <Play fill="currentColor" />
+            )}
           </button>
           <div className="photo-name">
             <h3>{t.name}</h3>
             <span>
-              {flag(t.country)} {t.country} <i /> {t.genre}
+              {flag(t.country)} {t.country} <i /> <span className="style-name">{t.genre}</span>
             </span>
           </div>
         </div>
@@ -972,6 +1074,7 @@ function App() {
                           <p>{a.bio}</p>
                         </div>
                       </div>
+                      {preview(a)}
                       <div className="stats">
                         <div>
                           <small>Fans</small>
@@ -1062,14 +1165,21 @@ function App() {
                       <div className="row">
                         <h3>Beatmaker</h3>
                         <button
+                          className="link"
+                          title="Générer une nouvelle boucle"
+                          onClick={() => setBeat(audio.demoFor(a))}
+                        >
+                          <Shuffle /> Variante
+                        </button>
+                        <button
                           className="round"
                           title="Réinitialiser la boucle"
-                          onClick={() => setBeat(beatFor(a.name, a.genre))}
+                          onClick={() => setBeat(beatFor(a.name, a.genre, a.bio, a.country))}
                         >
                           <RotateCcw />
                         </button>
                       </div>
-                      <p>Active les cases pour composer une boucle de 16 pas.</p>
+                      <p>{beat.style} · Active les cases pour composer une boucle de 16 pas.</p>
                       <div className="row transport">
                         <button className="primary" onClick={() => listen(a, undefined, true)}>
                           {playing?.id === 'studio' ? (
@@ -1575,12 +1685,20 @@ function App() {
           <Portrait a={playing.a} />
           <div>
             <b>{playing.a.name}</b>
-            <p>
-              {playing.name} · {playing.beat.bpm} BPM
-            </p>
+            <p>{playing.pending ? 'Préparation…' : playing.name + ' · ' + playing.beat.bpm + ' BPM'}</p>
           </div>
-          <Equalizer />
-          <button className="round" title="Arrêter" onClick={stop}>
+          {playing.pending ? <LoaderCircle className="waiting" /> : <Equalizer />}
+          {playing.demo && (
+            <button
+              className="round remix"
+              title="Nouvel extrait"
+              aria-label="Nouvel extrait"
+              onClick={() => listen(playing.a, undefined, false, true)}
+            >
+              <Shuffle />
+            </button>
+          )}
+          <button className="round" aria-label="Arrêter" title="Arrêter" onClick={stop}>
             <Pause fill="currentColor" />
           </button>
         </div>
@@ -1592,10 +1710,12 @@ function App() {
       )}
       {modal && (
         <Modal close={() => D('')}>
+          {msg.startsWith('Lecture interrompue') && <p role="alert">{msg}</p>}
           {modal === 'offer' && offer && (
             <Contract
               key={offer.id}
               a={offer}
+              demo={preview(offer)}
               g={g}
               act={act}
               close={() => {
@@ -1642,8 +1762,9 @@ function App() {
               </p>
               <h3>01 · Repère un talent</h3>
               <p>
-                Écoute ses boucles instrumentales, compare son potentiel et négocie sa prime contre une part
-                des revenus.
+                Chaque écoute crée une nouvelle démo instrumentale selon le style de l’artiste. Appuie sur les
+                flèches croisées pour la renouveler. Écoute les extraits, compare son potentiel et négocie sa
+                prime contre une part des revenus.
               </p>
               <h3>02 · Crée un titre</h3>
               <p>
