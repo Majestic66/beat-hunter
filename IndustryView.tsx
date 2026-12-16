@@ -28,12 +28,14 @@ export function Mix({ beat }: { beat: Beat }) {
   )
 }
 export function Tracklist({
+  format,
   sides,
   set,
   title,
   listen,
   beat,
 }: {
+  format: string
   sides: I.Song[]
   set: (s: I.Song[]) => void
   title: string
@@ -47,7 +49,9 @@ export function Tracklist({
   const generate = () => compose(styleOf(beat), crypto.getRandomValues(new Uint32Array(1))[0])
   return (
     <div className="sequence">
-      <small>Album · {1 + sides.length} pistes</small>
+      <small>
+        {format} · {1 + sides.length} pistes
+      </small>
       <p>
         01 · {title || 'Titre principal'} · Le séquenceur pilote cette piste. Les invités figurent sur ce
         titre.
@@ -81,7 +85,7 @@ export function Tracklist({
             </button>
             <button
               title="Retirer"
-              disabled={sides.length === 6}
+              disabled={sides.length <= (format === 'Album' ? 6 : 2)}
               onClick={() => {
                 set(sides.filter((_, k) => k !== i))
                 pick(-1)
@@ -118,7 +122,7 @@ export function Tracklist({
       ))}
       <button
         className="link"
-        disabled={sides.length >= 19}
+        disabled={sides.length >= (format === 'EP' ? 5 : 19)}
         onClick={() =>
           set([
             ...sides,
@@ -245,6 +249,11 @@ export function Agenda({ g, go }: Pick<PanelProps, 'g' | 'go'>) {
         </div>
         {Array.from({ length: 7 }, (_, i) => g.day + i + offset).map((d) => {
           const events: string[][] = []
+          if (g.memories?.lesson?.due === d) events.push(['Bilan de la résidence', 'Awards'])
+          for (const e of g.memories?.echoes || [])
+            if (e.day === d) events.push(['Conversation privée', 'Accueil'])
+          if (g.rollout && g.rollout.start + 3 === d) events.push(['Sortie annoncée', 'Studio', g.rollout.id])
+          if (g.journal?.pending?.due === d) events.push(['Promesse · bilan', 'Accueil'])
           if (g.empire?.festival?.date === d) events.push([g.empire.festival.name, 'Empire'])
           if (g.life?.story?.day === d) events.push(['Bilan de l’interview', 'BeatFeed'])
           if (g.life?.sponsor?.until === d) events.push(['Dernier jour · ' + g.life.sponsor.name, 'Messages'])

@@ -1,0 +1,50 @@
+// Each row contains fifteen original situations sharing an objective.
+const prompts = [
+  'Le cinéma ferme dimanche. On y donne le dernier concert ?|La fanfare me prête ses cuivres pour une seule soirée.|La pluie a annulé notre rappel. On doit une date au public.|Mon premier prof prend sa retraite. Je veux le voir au premier rang.|Le petit théâtre de mon enfance rouvre ses portes.|Une association cherche une tête d’affiche pour sauver son local.|Les techniciens aimeraient monter sur scène avec moi pour le final.|Je veux tester un concert sans écran, juste les voix.|Les fans du dernier rang ont écrit une chanson. Je veux les entendre.|Un groupe a annulé sa première partie. On prend le relais ?|Mes parents ne m’ont encore jamais vu sur scène.|Une radio propose de retransmettre notre prochaine date en direct.|Je voudrais jouer au lever du jour pour les équipes de nuit.|Le public veut choisir la dernière chanson du concert.|Ça fait dix ans que je rêve de jouer avec ce vieux piano.',
+  'J’ai enregistré le bruit de mon train de banlieue. Ça ferait une intro.|Une lettre retrouvée dans un livre me donne un refrain.|J’ai rêvé de cette mélodie trois nuits de suite.|Mon premier synthé remarche enfin. On le sort du placard ?|Les fans réclament le morceau coupé au montage.|J’aimerais écrire un hommage au disquaire qui m’a formé.|Je tiens une chanson entière sur trois accords.|Le répondeur de ma grand-mère est ma dernière trace de sa voix.|J’ai promis une berceuse à ma petite nièce.|On me dit incapable de chanter sans effets. Je veux essayer.|Un poème de mes années lycée mérite une seconde vie.|Les bruits de la cuisine familiale ont un rythme incroyable.|Le silence après la tournée me donne une idée de chanson.|J’ai enfin retrouvé les paroles perdues de ma première démo.|Je veux sortir un titre dans ma langue maternelle.',
+  'Le voisin répète derrière le mur. On est déjà dans la même tonalité.|Mon ancienne rivale vient de m’envoyer huit mesures.|La choriste veut enfin signer un couplet de son nom.|Je voudrais passer le micro à une voix inconnue.|Une voix grave changerait tout à mon refrain.|Mon coloc de tournée écrit en secret. On l’invite ?|Je rêve de mêler deux langues sur un morceau.|On m’a défié de faire chanter quelqu’un qui rappe.|Une rencontre dans le métro a fini en improvisation.|Le batteur prépare son premier projet solo. On lui donne un coup de main ?|Je veux répondre en musique à cette chanson d’amour.|Une légende locale accepte de poser sur une démo.|Mon duo de scène mérite une version studio.|Un autre label voudrait enterrer la hache de guerre en musique.|Je veux enregistrer deux points de vue sur une seule rupture.',
+  'Le dernier vidéoclub nous laisse les clés pour la nuit.|Une danseuse a imaginé une chorégraphie pour notre refrain.|Mon père sait encore développer de la pellicule.|Les fans ont envoyé des images de quinze villes.|Le décor de tournée va être détruit. Filmons-le.|Une réalisatrice propose un unique plan sans coupe.|J’aimerais tourner dans la laverie où je bossais.|Le musée nous laisse filmer avant l’ouverture.|J’ai trouvé une rue qui ressemble à notre pochette.|Une école de cinéma cherche un projet de fin d’année.|Je veux montrer les coulisses du dernier concert.|Les lumières du stade seront allumées demain soir.|Mon ami dessine chaque image à la main. Il attend notre feu vert.|Je voudrais qu’on raconte le morceau sans montrer mon visage.|Le toit de notre immeuble sera bientôt inaccessible.',
+  'Je confonds les paroles depuis trois dates.|Ma voix fatigue à chaque balance.|Je n’ai pas partagé un repas avec mes proches depuis des semaines.|Les interviews du matin me coûtent mes nuits.|Je voudrais passer un jour sans entendre mon téléphone.|Même le studio me paraît trop bruyant.|Je rêve de rentrer dormir chez moi.|J’ai oublié mon anniversaire en répétition.|Le décalage horaire me rattrape.|Je signe des autographes en dormant presque debout.|Les critiques me suivent jusque dans mes rêves.|Je voudrais retrouver le plaisir de chanter sans public.|Les longues sessions me coupent de mes amis.|Je n’arrive plus à me concentrer sur un couplet.|Je veux une vraie pause avant le prochain départ.',
+  'Le souffle me manque au dernier refrain.|Je veux comprendre les accords que je joue à l’oreille.|Mon trac revient dès que le micro s’allume.|Je voudrais pouvoir diriger une session moi-même.|Les interviews me figent. J’ai besoin de pratique.|Mon écriture tourne autour des mêmes rimes.|Je veux apprendre à improviser en cas de panne.|Ma diction se perd dans les passages rapides.|J’aimerais travailler mes silences.|Je manque de précision quand je danse et chante.|Je n’ose jamais proposer une autre prise.|Mes arrangements sont trop chargés.|J’ai besoin d’apprendre à entendre les fausses notes.|Je veux être capable de défendre mon projet face à la presse.|Je voudrais tester une méthode de travail différente.',
+  'Une fausse date circule. Prévenons le public.|Un fan a retrouvé ma guitare. Remercions-le en public.|Les fans veulent connaître la signification du logo.|Une rumeur de séparation se répand.|On a oublié de créditer les bénévoles du festival.|Le public attend des nouvelles après la panne de son.|Les gens demandent pourquoi je ne chante plus le premier single.|Je veux expliquer le changement de direction artistique.|Une collecte pour le quartier vient de se terminer. Faisons le bilan.|La communauté propose un nom pour le prochain disque.|Un faux compte annonce des billets imaginaires.|Je veux montrer le travail de notre équipe lumière.|Les fans traduisent nos chansons. On partage un merci ?|Une citation sortie de son contexte fait le tour des réseaux.|Je voudrais présenter les nouveaux venus du label.',
+  'Les affiches du concert sont parties en une heure.|Le disquaire veut une édition physique.|On nous réclame des souvenirs à petit prix.|Une illustratrice propose une série limitée.|Le stand de la tournée est vide.|Les collectionneurs ont lancé une précommande.|Le club de fans prépare un échange de cadeaux.|Une boutique indépendante veut tester nos produits.|Les bénévoles aimeraient des couleurs pour le prochain concert.|Le premier tirage est épuisé depuis hier.|Un marché de créateurs nous réserve une table.|Les fans de la première heure réclament le logo historique.|Une imprimerie locale a un créneau cette semaine.|Le public veut un objet à faire dédicacer.|J’ai retrouvé le dessin original de notre emblème.',
+  'Je voudrais raconter mon enfance en plusieurs chapitres.|Les bandes du studio contiennent tout un disque oublié.|Mes chansons de route forment enfin une histoire.|Je veux un disque qui se joue dans les deux sens.|Mes carnets sont pleins. Faisons-en un album.|Je veux réunir les morceaux écrits dans chaque ville.|Une nuit blanche m’a donné sept idées liées.|Mon premier disque mérite un successeur.|Je prépare une lettre musicale à ma ville.|Je veux que chaque piste raconte une heure de la journée.|La radio propose une écoute intégrale de notre prochain disque.|Je voudrais graver les saisons de mon quartier.|Je veux consacrer un projet entier à mes influences.|Les fans voudraient un disque à écouter en famille.|J’ai écrit un cycle de chansons sur le départ.',
+  'Les auditeurs d’une petite radio commencent à nous suivre.|Le fan-club du lycée veut doubler ses rangs.|Mon ancien groupe pense qu’on a perdu notre public.|Les étudiants nous ont choisis pour leur playlist.|Une critique nous promet un public de niche.|Le café du coin diffuse nos démos chaque matin.|Une danse sur notre refrain prend de l’ampleur.|On approche du prochain palier de communauté.|Le public du festival découvre mon nom.|Une bibliothèque prête notre musique aux abonnés.|Un podcast local parle de ma première scène.|Les supporters reprennent notre refrain au stade.|Une émission de nuit nous a passés en boucle.|Les fans de l’étranger montent une antenne locale.|Un professeur utilise nos paroles dans son cours.',
+]
+export const cases = prompts.map((row) => row.split('|'))
+export const themes = [
+  'Sur les planches',
+  'La bande oubliée',
+  'Voix croisées',
+  'Moteur',
+  'À bout de souffle',
+  'Le déclic',
+  'Prendre la parole',
+  'Série limitée',
+  'Le grand format',
+  'Bouche à oreille',
+]
+export const endings = [
+  ['Le public a chanté avant même la première note.', 'La salle est restée vide.'],
+  ['Le morceau est sorti. Je respire enfin.', 'La démo va attendre encore un peu.'],
+  ['On a partagé le refrain. Maintenant on se parle vraiment.', 'Le deuxième micro est resté éteint.'],
+  ['La première projection m’a fait rire et pleurer.', 'On a rendu les clés sans finir le tournage.'],
+  ['Je me sens de nouveau capable de monter sur scène.', 'Je n’ai pas encore récupéré.'],
+  ['Cette séance m’a redonné confiance.', 'Personne n’a réservé le cours.'],
+  ['Les fans nous ont répondu dans la minute.', 'Notre silence a laissé toute la place aux rumeurs.'],
+  ['La nouvelle collection est prête.', 'On a raté la fenêtre de fabrication.'],
+  ['Je viens d’écouter le disque du début à la fin. Merci.', 'Le disque est resté en morceaux.'],
+  ['Cent nouvelles personnes ont rejoint le voyage.', 'On va devoir revoir notre façon de toucher les gens.'],
+]
+export const alternatives = [
+  ['Louer une salle de répétition', 'On a joué entre nous. Les techniciens ont chanté avec moi.'],
+  ['Financer une maquette', 'La démo est en sécurité. Je la sortirai quand je serai prêt.'],
+  ['Organiser une rencontre', 'On a discuté hors studio. La prochaine prise sera plus simple.'],
+  ['Préparer un storyboard', 'On a dessiné le film sur les murs du studio.'],
+  ['Aménager une loge calme', 'Une porte fermée et un peu de silence. Merci.'],
+  ['Inviter un mentor', 'Une heure à écouter ses conseils et je vois déjà plus clair.'],
+  ['Confier le message à la presse', 'Le communiqué a évité beaucoup de malentendus.'],
+  ['Financer un prototype', 'On a enfin un exemplaire à montrer aux boutiques.'],
+  ['Archiver les maquettes', 'Chaque piste a sa place. Il reste à trouver le bon moment.'],
+  ['Inviter le fan-club au studio', 'J’ai enfin pu mettre des visages sur les messages.'],
+]

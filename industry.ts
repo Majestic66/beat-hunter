@@ -1,3 +1,4 @@
+import * as Dyn from './dynasty'
 import type { Game, Track } from './engine'
 import { artists, hash, Artist } from './roster'
 import { Beat, compose, profiles, styleOf } from './music'
@@ -86,6 +87,7 @@ export function sides(beat: Beat, title: string): Song[] {
 }
 const acts = artists.slice(-40)
 export function roster(g: Game, i: number) {
+  if (Dyn.closed(g, i)) return []
   return [
     ...g.team.filter((a) => g.life?.departures[a.id] === i),
     ...acts.filter((a, j) => j % 5 === i && !g.team.some((t) => t.id === a.id)).slice(0, 3),
@@ -246,6 +248,7 @@ export function newRelease(g: Game) {
   const x = state(g),
     index = (g.day - 2) % 5,
     label = g.world!.labels[index]
+  if (Dyn.closed(g, index)) return
   const song = rivalSong(g, 105 + g.day - 2, g.day)
   song.power = Math.round(
     song.power *

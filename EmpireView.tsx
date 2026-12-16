@@ -1,3 +1,4 @@
+import * as Dyn from './dynasty'
 import React, { useState } from 'react'
 import * as B from './empire'
 import * as S from './social'
@@ -64,8 +65,8 @@ export function EmpireView({ g, act, go }: PanelProps) {
               </>
             )}
             <p>
-              Les salaires et les antennes sont prélevés chaque jour. En cas de trésorerie insuffisante, tous
-              ces contrats sont résiliés.
+              Les charges sont prélevées chaque jour. En cas de déficit, les dernières antennes puis les
+              derniers recrutements sont supprimés jusqu’à retrouver l’équilibre.
             </p>
           </section>
           <section className="panel bureau">
@@ -254,6 +255,44 @@ export function EmpireView({ g, act, go }: PanelProps) {
       {tab === 5 && (
         <div className="split">
           <section className="panel bureau">
+            <h3>Banque du label</h3>
+            {g.dynasty?.loan ? (
+              <>
+                <p>
+                  Reste à payer · {money(g.dynasty.loan)}. Prélèvement de 2 000 € par jour dans la limite du
+                  solde disponible, avant les salaires.{' '}
+                  {g.dynasty.dues > g.day ? 'Reprise J' + (g.dynasty.dues + 1) : ''}
+                </p>
+                <button
+                  className="secondary full"
+                  disabled={
+                    g.dynasty.dues >= g.day || g.events.includes('delay' + Math.floor((g.day - 1) / 30))
+                  }
+                  onClick={() => act(Dyn.reschedule)}
+                >
+                  Reporter 3 jours · +1 000 € de dette
+                </button>
+                <button
+                  className="link"
+                  disabled={g.cash < g.dynasty.loan}
+                  onClick={() => act((s) => Dyn.repay(s, true))}
+                >
+                  Solder le prêt
+                </button>
+              </>
+            ) : (
+              <>
+                <p>50 000 € disponibles immédiatement. 27 échéances de 2 000 €, soit 54 000 € au total.</p>
+                <button
+                  className="secondary full"
+                  onClick={() => {
+                    if (confirm('Emprunter 50 000 € et rembourser 54 000 € ?')) act(Dyn.borrow)
+                  }}
+                >
+                  Emprunter
+                </button>
+              </>
+            )}
             <h3>Investisseur</h3>
             {g.events.includes('investor') ? (
               <p>Solde à reverser · {money(e.debt)}</p>
@@ -284,10 +323,16 @@ export function EmpireView({ g, act, go }: PanelProps) {
               <div className="hitRow" key={i}>
                 <div>
                   {n}
-                  <p>{money(B.price(g, i))}</p>
+                  <p>{Dyn.closed(g, i) ? 'Faillite' : money(B.price(g, i))}</p>
                 </div>
                 <button
-                  disabled={e.owned.includes(i) || e.hq < 2 || g.cash < B.price(g, i)}
+                  disabled={
+                    Dyn.allied(g)?.i === i ||
+                    Dyn.closed(g, i) ||
+                    e.owned.includes(i) ||
+                    e.hq < 2 ||
+                    g.cash < B.price(g, i)
+                  }
                   className="secondary"
                   onClick={() => {
                     if (confirm('Racheter ' + n + ' pour ' + money(B.price(g, i)) + ' ?'))

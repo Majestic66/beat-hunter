@@ -199,7 +199,7 @@ export function HonorsView({ g, go, act }: PanelProps) {
             </button>
           )}
           {g.tracks
-            .filter((t) => !t.release || t.album)
+            .filter((t) => !t.release || t.position === 1)
             .map((t) => (
               <section className="panel" key={t.id}>
                 <Sleeve

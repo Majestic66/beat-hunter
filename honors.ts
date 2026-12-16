@@ -92,8 +92,11 @@ export function ballot(g: Game) {
     const points = (t: (typeof songs)[number]) =>
       t.score + Math.min(14, Math.floor((i === 3 ? t.clip!.views : t.streams) / 30000))
     const top = [...group].sort((a, b) => points(b) - points(a))[0],
-      min = limit + (hash(n + name) % 12)
-    const other = (g.industry?.hits || [])[i]
+      base = limit + (hash(n + name) % 6)
+    const other = [...(g.industry?.hits || [])]
+      .filter((t) => t.day > g.day - 30)
+      .sort((a, b) => b.power - a.power)[i]
+    const min = base + Math.floor((other?.power || 0) / 35000)
     return {
       name,
       mine: !!top && points(top) >= min,

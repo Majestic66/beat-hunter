@@ -1,3 +1,4 @@
+import * as Dyn from './dynasty'
 import type { Game } from './engine'
 import { credit, pay, working, once } from './social'
 import { season, state, countries } from './industry'
@@ -97,7 +98,8 @@ export function price(g: Game, i: number) {
 }
 export function acquire(g: Game, i: number) {
   const e = office(g)
-  if (!rivals[i] || e.hq < 2 || e.owned.includes(i)) throw Error('Acquisition indisponible.')
+  if (Dyn.allied(g)?.i === i || Dyn.closed(g, i) || !rivals[i] || e.hq < 2 || e.owned.includes(i))
+    throw Error('Acquisition indisponible.')
   pay(g, price(g, i))
   e.owned.push(i)
   g.rep += 15
@@ -166,13 +168,16 @@ export function operate(g: Game) {
   if (!g.empire) return
   const e = g.empire,
     notes: string[] = []
-  if (g.cash < upkeep(e)) {
-    e.staff = []
-    e.branches = []
-    e.auto = false
-    e.restock = false
-    post(g, 'Direction', 'Fonds insuffisants. Contrats et antennes résiliés sans frais.')
+  while (g.cash < upkeep(e)) {
+    if (e.branches.length) notes.push('Fermeture · ' + e.branches.pop())
+    else {
+      const id = e.staff.pop()!
+      notes.push('Fin de contrat · ' + team[id][0])
+      if (id === 2) e.auto = false
+      if (id === 3) e.restock = false
+    }
   }
+  if (notes.length) post(g, 'Direction', notes.join(' • '))
   const fees = upkeep(e)
   if (fees) {
     pay(g, fees)
@@ -186,7 +191,14 @@ export function operate(g: Game) {
   for (const a of active) {
     if (hired(g, 0)) a.energy = Math.min(100, a.energy + 12)
     if (hired(g, 4)) a.fans += 95
-    if (e.auto && hired(g, 2) && a.until === g.day && g.cash >= a.requestedAdvance) {
+    if (
+      (a.relationship ?? 60) >= 35 &&
+      a.age < Dyn.limit(a) &&
+      e.auto &&
+      hired(g, 2) &&
+      a.until === g.day &&
+      g.cash >= a.requestedAdvance
+    ) {
       pay(g, a.requestedAdvance)
       a.until += 30
       a.currentContract = {

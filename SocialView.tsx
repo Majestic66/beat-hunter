@@ -1,3 +1,4 @@
+import * as Dyn from './dynasty'
 import React, { useState } from 'react'
 import * as S from './social'
 import * as I from './industry'
@@ -30,7 +31,7 @@ export function Wish({ g, a, act }: Omit<PanelProps, 'go'> & { a: Artist }) {
 }
 export function CommunityTools({ g, go, act, inbox }: PanelProps & { inbox: boolean }) {
   const active = S.working(g),
-    [id, set] = useState(''),
+    [id, set] = useState(!inbox && g.journal?.pending?.k === 6 ? g.journal.pending.id : ''),
     [text, T] = useState('')
   const a = active.find((t) => t.id === id) || active[0],
     s = g.life?.story,
@@ -86,17 +87,20 @@ export function CommunityTools({ g, go, act, inbox }: PanelProps & { inbox: bool
             </summary>
             {brand ? (
               <p>
-                {brand.name} · {g.tracks.length - brand.start}/{brand.goal} titres publiés avant la fin de J
+                {brand.name} · {S.releasesSince(g, brand.start)}/{brand.goal} sorties avant la fin de J
                 {brand.until} · {E.money(brand.reward)} au prochain bilan après réussite.
               </p>
             ) : g.events.includes('brand' + I.week(g.day)) ? (
               <p>Prochain contrat en semaine {I.week(g.day) + 1}.</p>
             ) : (
               <>
-                <p>Un contrat par semaine. Publie les titres en sept jours de jeu pour toucher la prime.</p>
+                <p>
+                  Un contrat par semaine. Chaque album ou single compte une fois. Publie en sept jours de jeu
+                  pour toucher la prime.
+                </p>
                 {S.patrons.map((n, i) => (
                   <button className="secondary full" key={n} onClick={() => act((st) => S.partner(st, i))}>
-                    {n} · {i + 1} titre{i ? 's' : ''} · {E.money((i + 1) * 9500)}
+                    {n} · {i + 1} sortie{i ? 's' : ''} · {E.money((i + 1) * 9500)}
                   </button>
                 ))}
               </>
@@ -209,7 +213,31 @@ export function Market({
             Relations {rel > 0 ? '+' : ''}
             {rel} · Budget {E.money(labels[i].budget)}
           </p>
-          <h3>Recruter pour 30 jours</h3>
+          <details>
+            <summary>Alliance de distribution</summary>
+            {Dyn.allied(g) ? (
+              <p>
+                {W.rivals[Dyn.allied(g).i]} · +12 % de portée jusqu’au J{Dyn.allied(g).end}
+              </p>
+            ) : (
+              <>
+                <p>
+                  7 jours de promotion croisée · +12 % de portée. Réservé aux labels indépendants avec des
+                  relations positives ou neutres. Une faillite met fin à l’accord.
+                </p>
+                <button
+                  className="secondary full"
+                  disabled={
+                    !g.world || Dyn.closed(g, i) || g.cash < 9000 || rel < 0 || g.empire?.owned.includes(i)
+                  }
+                  onClick={() => act((s) => Dyn.alliance(s, i))}
+                >
+                  Signer · 9 000 €
+                </button>
+              </>
+            )}
+          </details>
+          <h3>{Dyn.closed(g, i) ? labels[i].action : 'Recruter pour 30 jours'}</h3>
           {roster.map((t) => {
             const fee = S.transferCost(g, t, i)
             return (
@@ -258,6 +286,9 @@ export function Market({
             <p>Il faut deux contrats actifs pour céder un artiste.</p>
           ) : g.bookings.some((b) => b.artist === a.id) ||
             g.empire?.festival?.ids.includes(a.id) ||
+            g.rollout?.id === a.id ||
+            g.memories?.lesson?.student === a.id ||
+            g.journal?.pending?.id === a.id ||
             g.life?.story?.id === a.id ? (
             <p>Termine ses engagements avant le transfert.</p>
           ) : (

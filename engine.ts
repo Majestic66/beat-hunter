@@ -1,3 +1,6 @@
+import * as L from './legacy'
+import * as Dyn from './dynasty'
+import * as V from './soul'
 import * as Business from './empire'
 import * as H from './honors'
 import * as Social from './social'
@@ -16,6 +19,7 @@ import {
 } from './utils/skillsService'
 
 export type Track = {
+  format?: string
   organic?: boolean
   release?: string
   position?: number
@@ -35,6 +39,12 @@ export type Track = {
 }
 type Booking = { artist: string; city: string; day: number; fee: number; income: number; crowd: number }
 export type Game = {
+  memories?: L.Memories
+  dynasty?: Dyn.Dynasty
+  heritage?: string[]
+  training?: number[]
+  rollout?: V.Rollout
+  journal?: V.Journal
   version: 2
   industry?: I.Industry
   life?: Social.Life
@@ -104,7 +114,7 @@ export const money = (n: number) => fmt(n) + ' €'
 export const short = (n: number) =>
   Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 export const sum = (arr: number[]) => arr.reduce((s, n) => s + n, 0)
-export const fans = (g: Game) => sum(g.team.map((a) => (g.life?.departures[a.id] !== undefined ? 0 : a.fans)))
+export const fans = (g: Game) => sum(g.team.filter((a) => a.until >= g.day).map((a) => a.fans))
 export const streams = (g: Game) => sum(g.tracks.map((t) => t.streams))
 export const shows = (g: Game) => sum(g.team.map((a) => a.shows))
 export const active = (g: Game, a: Artist) => a.until >= g.day
@@ -214,6 +224,9 @@ export function buy(g: Game, id: string, i: number) {
   return message
 }
 export function sign(g: Game, a: Artist, rate: number, duration: number, price: number, transfer = false) {
+  if (g.dynasty?.leave?.[a.id] >= g.day) throw Error('Renégociation possible J' + (g.dynasty.leave[a.id] + 1))
+  if (Dyn.retired(g, a.id) || g.team.some((t) => t.id === a.id && t.age >= Dyn.limit(t)))
+    throw Error('Artiste à la retraite.')
   if (!transfer && W.rivals.some((_, i) => I.roster(g, i).some((t) => t.id === a.id)))
     throw Error('Passe par le marché des transferts.')
   if (transfer && !g.world) W.post(g, g.label, 'Accord de transfert')
@@ -228,6 +241,7 @@ export function sign(g: Game, a: Artist, rate: number, duration: number, price: 
     W.invite(g, member)
     W.post(g, member.name, 'Je rejoins ' + g.label + ' !', member.id)
   }
+  if (present && W.trust(member) < 35) member.relationship = 45
   member.until = g.day + duration - 1
   member.currentContract = { artistId: member.id, advance: price, royalty: rate, duration, status: 'active' }
   g.rep += present ? 1 : 5
@@ -237,6 +251,7 @@ export function sign(g: Game, a: Artist, rate: number, duration: number, price: 
 export function train(g: Game, id: string, n: number) {
   const a = get(g, id),
     price = trainingPrice(a, n)
+  if (g.dynasty?.breaks?.[id] >= g.day) throw Error('Repos obligatoire.')
   if (skill(a, n) >= 10) throw Error('Compétence au maximum.')
   work(a, 15)
   pay(g, price)
@@ -248,12 +263,24 @@ export function train(g: Game, id: string, n: number) {
       (40 + skill(a, n) * 30) * ((g.gear.includes('academy') ? 2 : 1) * (gift(a, 5) ? 2 : 1)),
     ).artist,
   )
+  const lessons = (V.journal(g).lessons ??= {})
+  lessons[id] = (lessons[id] || 0) + 1
   xp(a, 40)
   return a.name + ' · Entraînement terminé · −' + money(price)
 }
-export const cost = (g: Game, album: boolean, promo: number) =>
-  (album ? 52000 : g.honors?.mode === 2 && g.tracks.length < 3 ? 2400 : 12000) *
-    (g.gear.includes('desk') ? 0.75 : 1) +
+export const cost = (g: Game, album: boolean, promo: number, format = '') =>
+  ((album
+    ? format === 'EP'
+      ? 30000
+      : format === 'Mixtape'
+        ? 18000
+        : 52000
+    : g.honors?.mode === 2 && g.tracks.length < 3
+      ? 2400
+      : 12000) *
+    (g.gear.includes('desk') ? 0.75 : 1) *
+    (100 - (g.training?.[1] || 0) * 3)) /
+    100 +
   promo
 export function publish(
   g: Game,
@@ -265,17 +292,23 @@ export function publish(
   guest: string,
   invite?: Prod.Offer,
   extra?: I.Song[],
+  format = '',
 ) {
+  const ep = album && format === 'EP',
+    tape = album && format === 'Mixtape'
+  const effort = album ? (ep || tape ? 45 : 60) : 30
   const a = get(g, id),
     feat = invite ? Prod.checkOffer(g, a, guest, invite) : guest ? get(g, guest) : null
+  if (g.dynasty?.breaks?.[id] >= g.day || g.dynasty?.breaks?.[guest] >= g.day)
+    throw Error('Repos obligatoire avant de revenir au studio.')
   if (!title.trim() || title.length > 48 || feat === a) throw Error('Vérifie le titre et la collaboration.')
   if (g.tracks.some((t) => t.name.toLowerCase() === title.trim().toLowerCase() && t.artist === id))
     throw Error('Ce titre figure déjà au catalogue.')
   const more = album ? (extra ?? I.sides(beat, title)) : []
   if (
     album &&
-    (more.length < 6 ||
-      more.length > 19 ||
+    (more.length < (ep || tape ? 2 : 6) ||
+      more.length > (ep ? 5 : 19) ||
       new Set([...more.map((m) => m.name.trim().toLowerCase()), title.trim().toLowerCase()]).size !==
         more.length + 1 ||
       more.some(
@@ -289,13 +322,13 @@ export function publish(
     throw Error('Vérifie les titres et les pistes de cet album.')
   const density = sum(beat.rows.map((r) => r.filter(Boolean).length))
   if (!density) throw Error('Ajoute des notes au séquenceur.')
-  if (a.energy < (album ? 60 : 30) || (!invite && feat && feat.energy < 20))
-    throw Error('Énergie insuffisante.')
-  const price = cost(g, album, promo) + (invite?.fee || 0)
+  if (a.energy < effort || (!invite && feat && feat.energy < 20)) throw Error('Énergie insuffisante.')
+  const price = cost(g, album, promo, format) + (invite?.fee || 0)
   pay(g, price)
-  work(a, album ? 60 : 30)
+  work(a, effort)
   if (feat && !invite) work(feat, 20)
   const quality =
+    (g.training?.[0] || 0) +
     a.potential * 0.32 +
     a.charisma * 0.14 +
     skill(a, 0) * 2 +
@@ -313,7 +346,9 @@ export function publish(
     I.songwriting(beat).total * 2 +
     Math.floor(Math.random() * 8)
   const score = Math.min(100, Math.round(quality))
+  const boostLaunch = V.bonus(g, id)
   const reach =
+    (g.training?.[2] || 0) * 0.04 +
     1 +
     (g.empire?.branches.length || 0) * 0.025 +
     promo / 35000 +
@@ -323,18 +358,24 @@ export function publish(
   const listens = Math.round(
     (Math.sqrt(a.fans) * 490 + Math.sqrt(feat?.fans || 0) * 260 + score ** 2 * 10) *
       reach *
+      (1 + boostLaunch) *
+      (Dyn.group(g, id, guest) && Dyn.bond(g, id, guest) >= 0 ? 1.15 : 1) *
+      (Dyn.allied(g) ? 1.12 : 1) *
       (gift(a, 2) ? 1.2 : 1) *
-      (album ? 3.4 : 1),
+      (tape ? 3 : ep ? 2 : album ? 3.4 : 1),
   )
   const share =
     1 - (a.currentContract.royalty + (invite?.royalty ?? feat?.currentContract.royalty ?? 0)) / 100
-  const income = Math.round(listens * 0.014 * share + score ** 2 * (album ? 8 : 2.4) * share)
+  const income = tape
+    ? 0
+    : Math.round(listens * 0.014 * share + score ** 2 * (ep ? 4.5 : album ? 8 : 2.4) * share)
   const track = {
     id: crypto.randomUUID(),
     name: title.trim(),
     artist: id,
     feat: guest,
     organic: promo === 0,
+    format,
     ...(invite ? { invite: { ...invite } } : {}),
     day: g.day,
     streams: listens,
@@ -360,7 +401,7 @@ export function publish(
         ...track,
         name: song.name.trim(),
         beat: song.beat,
-        album: i === 0,
+        album: i === 0 && !ep && !tape,
         feat: i === 0 ? guest : '',
         invite: i === 0 ? invite : undefined,
         release: track.id,
@@ -376,7 +417,18 @@ export function publish(
     })
     g.tracks.unshift(...albumTracks)
   } else g.tracks.unshift(track)
+  if (boostLaunch) {
+    delete g.rollout
+    W.post(
+      g,
+      'BeatStream',
+      title + ' · campagne réussie · +' + Math.round(boostLaunch * 100) + ' % au lancement',
+      id,
+    )
+  }
   if (invite && feat) W.post(g, feat.name, 'En featuring avec ' + a.name + ' sur « ' + track.name + ' » !')
+  const partner = Dyn.allied(g)
+  if (partner) g.world.labels[partner.i].budget += Math.round(income * 0.05)
   earn(g, income)
   g.promo = 0
   g.rep += Math.ceil(score / 17)
@@ -390,6 +442,7 @@ export function publish(
   )
   xp(a, album ? 160 : 85)
   if (feat && !invite) {
+    Dyn.change(g, id, feat.id, 18)
     feat.fans += Math.round(listens * 0.018 * boost)
     xp(feat, 55)
   }
@@ -470,7 +523,9 @@ export function next(g: Game) {
   if (g.day === 100 && g.honors?.mode === 3) g.honors.score = fans(g) + Math.round(g.cash / 10) + g.rep * 100
   I.closeWeek(g)
   g.day++
+  Dyn.calendar(g)
   W.tick(g)
+  Dyn.finance(g)
   I.newRelease(g)
   Social.follow(g)
   let revenue = 0
@@ -486,7 +541,7 @@ export function next(g: Game) {
     const count = Math.floor(
       (1250 * t.score) / Math.sqrt(t.release ? sizes.get(t.release)! : 1) / (g.day - t.day + 2) ** 1.35,
     )
-    const amount = Math.round(count * 0.009 * t.share)
+    const amount = t.format === 'Mixtape' ? 0 : Math.round(count * 0.009 * t.share)
     t.streams += count
     t.income += amount
     revenue += amount
@@ -513,7 +568,11 @@ export function next(g: Game) {
   }
   g.bookings = g.bookings.filter((b) => b.day > g.day)
   earn(g, revenue)
+  if (g.dynasty.loan && g.dynasty.dues < g.day) Dyn.repay(g)
   Business.operate(g)
+  V.resolve(g)
+  L.tick(g)
+  V.deadline(g)
   H.unlock(g)
   g.history = [...g.history, g.cash].slice(-28)
   return (
@@ -589,6 +648,37 @@ export function restore(raw: any): Game {
       !['team', 'tracks', 'gear', 'history', 'bookings', 'goals', 'likes', 'log', 'events'].every((k) =>
         Array.isArray(old[k]),
       ) ||
+      (old.journal !== undefined &&
+        (!old.journal?.chapter ||
+          (old.journal.seed !== undefined &&
+            (!Number.isInteger(old.journal.seed) || old.journal.seed < 0 || old.journal.seed >= 150)) ||
+          (old.journal.cursor !== undefined &&
+            (!Number.isSafeInteger(old.journal.cursor) || old.journal.cursor < 0)) ||
+          !Object.values(old.journal.chapter).every((n: number) => Number.isInteger(n) && n >= 0) ||
+          !Array.isArray(old.journal.entries) ||
+          !old.journal.entries.every((t) => typeof t === 'string') ||
+          (old.journal.pending &&
+            (!old.team.some((a) => a.id === old.journal.pending.id) ||
+              !Number.isInteger(old.journal.pending.k) ||
+              !V.objectives[old.journal.pending.k] ||
+              (old.journal.pending.episode === undefined
+                ? old.journal.pending.k >= 5
+                : !Number.isInteger(old.journal.pending.episode) ||
+                  old.journal.pending.episode < 0 ||
+                  old.journal.pending.episode >= 150) ||
+              !Number.isInteger(old.journal.pending.due))))) ||
+      (old.rollout !== undefined &&
+        (!old.team.some((a) => a.id === old.rollout?.id) ||
+          !Number.isInteger(old.rollout.start) ||
+          typeof old.rollout.teaser !== 'boolean')) ||
+      (old.training !== undefined &&
+        (!Array.isArray(old.training) ||
+          old.training.length !== 3 ||
+          !old.training.every((n) => Number.isInteger(n) && n >= 0 && n <= 5))) ||
+      (old.heritage !== undefined &&
+        (!Array.isArray(old.heritage) || !old.heritage.every((t) => typeof t === 'string'))) ||
+      !L.valid(old) ||
+      !Dyn.valid(old.dynasty) ||
       !Business.valid(old.empire) ||
       (old.empire?.festival &&
         (!old.empire.festival.ids.every((id: string) =>
@@ -635,6 +725,7 @@ export function restore(raw: any): Game {
       ) ||
       !old.tracks.every(
         (t: any) =>
+          (t?.format === undefined || ['', 'EP', 'Album', 'Mixtape'].includes(t.format)) &&
           typeof t?.name === 'string' &&
           typeof t.id === 'string' &&
           old.team.some((a: any) => a.id === t.artist) &&
@@ -714,4 +805,20 @@ export function restore(raw: any): Game {
   })
   g.gear = gear.slice(0, old.equipment?.length || 0).map((e) => e.id)
   return restore(g)
+}
+export function successor(g: Game, name: string) {
+  if (!g.honors?.awards.length) throw Error('Termine une saison.')
+  const next = career(name, 0)
+  const top = [...g.tracks].sort((a, b) => b.streams - a.streams)[0]
+  const wins = sum(g.honors.awards.map((a) => a.winners.filter((t) => t.mine).length))
+  next.heritage = [
+    g.label +
+      ' · ' +
+      wins +
+      ' trophées · ' +
+      (top ? top.name + ' · ' + fmt(top.streams) + ' écoutes' : 'Aucune sortie'),
+    ...(g.heritage || []),
+  ].slice(0, 20)
+  next.rep += 5
+  return next
 }

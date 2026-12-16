@@ -1,3 +1,4 @@
+import * as Dyn from './dynasty'
 import type { Game } from './engine'
 import type { Artist } from './roster'
 import { hash } from './roster'
@@ -187,32 +188,36 @@ export function tick(g: Game) {
     if (free.length) invite(g, free[Math.floor(Math.random() * free.length)])
   }
   const i = (g.day - 2) % 5
-  for (const l of w.labels) l.budget += 2400
+  w.labels.forEach((l, j) => {
+    if (!Dyn.closed(g, j)) l.budget += 2400
+  })
   const l = w.labels[i],
-    r = Math.random()
-  const campaign = l.budget >= 16000 && r < 0.6
-  const tour = !campaign && l.budget >= 8000 && r < 0.84
-  const gain = Math.floor((campaign ? 2900 : tour ? 1900 : 750) * (0.6 + Math.random() * 0.8))
-  l.budget += campaign ? -16000 : tour ? -8000 : 4500
-  l.score += gain
-  l.action = campaign
-    ? [
-        'Lance un album pop',
-        'Révèle un talent',
-        'Sort un remix',
-        'Lance un duo R&B',
-        'Place un titre en radio',
-      ][i]
-    : tour
-      ? 'Part en tournée'
-      : 'Organise un showcase'
-  post(g, l.name, l.action + ' · +' + gain + ' fans')
+    r = Math.random() ** ([1.55, 0.65, 1, 0.82, 1.15][i] + (active.some((a) => a.fans > l.score) ? 0.35 : 0))
+  if (!Dyn.closed(g, i)) {
+    const campaign = l.budget >= 16000 && r < 0.6
+    const tour = !campaign && l.budget >= 8000 && r < 0.84
+    const gain = Math.floor((campaign ? 2900 : tour ? 1900 : 750) * (0.6 + Math.random() * 0.8))
+    l.budget += campaign ? -16000 : tour ? -8000 : 4500
+    l.score += gain
+    l.action = campaign
+      ? [
+          'Lance un album pop',
+          'Révèle un talent',
+          'Sort un remix',
+          'Lance un duo R&B',
+          'Place un titre en radio',
+        ][i]
+      : tour
+        ? 'Part en tournée'
+        : 'Organise un showcase'
+    post(g, l.name, l.action + ' · +' + gain + ' fans')
+  }
   w.bulletin = ''
   if (g.tracks.length && Math.random() < 0.2) {
     const t = g.tracks[Math.floor(Math.random() * g.tracks.length)]
     const count = 5000 + Math.floor(Math.random() * 25000)
     t.streams += count
-    const cash = Math.round(count * 0.009 * t.share)
+    const cash = t.format === 'Mixtape' ? 0 : Math.round(count * 0.009 * t.share)
     t.income += cash
     g.cash += cash
     g.income += cash

@@ -1,3 +1,8 @@
+import { Echoes, StudioLegacy } from './LegacyStories'
+import { Platforms, Relations } from './Platforms'
+import * as Dyn from './dynasty'
+import { Legacy } from './SoulView'
+import { Offers, Story, Campaign } from './SoulView'
 import { Recovery, protect, saveKey as key } from './recovery'
 import { EmpireView } from './EmpireView'
 import { dividend } from './empire'
@@ -95,6 +100,7 @@ const pages = [
   ['Marché', UsersRound],
   ['Awards', Trophy],
   ['Empire', Building2],
+  ['Plateformes', Disc3],
   ['Sauvegardes', Save],
 ] as const
 
@@ -131,6 +137,7 @@ const vault = artists.filter((t) => !revised.has(t.id) && t.portrait == null)
 const tiles = new Map(portraitIds.map((id, i) => [id, i]))
 const byName = new Map(artists.map((a) => [a.name, a]))
 function artFor(id: string) {
+  id = Dyn.face(id)
   const n = guests.get(id)?.portrait,
     hq = revised.get(id),
     old = tiles.get(id)
@@ -153,7 +160,7 @@ function artFor(id: string) {
     }
 }
 function Portrait({ a }: { a: Artist }) {
-  const canonical = byName.get(a.name) || a
+  const canonical = guests.get(Dyn.face(a.id)) || byName.get(a.name) || a
   const [failed, set] = useState<string[]>([])
   const fail = (url: string) => set((current) => [...current, url])
   const hq = revised.get(canonical.id)
@@ -475,6 +482,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
     [invite, offerGuest] = useState<Offer>(),
     [starter, setStarter] = useState<Offer>(),
     [clipId, chooseClip] = useState(''),
+    [format, Format] = useState(''),
     [album, Album] = useState(false),
     [promo, Promo] = useState(0),
     [pattern, B] = useState<Beat | null>(null)
@@ -624,7 +632,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
       document.removeEventListener('visibilitychange', hidden)
     }
   }, [])
-  function listen(artist: Artist, track?: Track, studio = false, shuffle = false) {
+  function listen(artist: Artist, track?: Track, studio = false, shuffle = false, queue: Track[] = []) {
     const id = studio ? 'studio' : track?.id || artist.id
     if (!shuffle && playing?.id === id) return stop()
     stop()
@@ -647,7 +655,11 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
     try {
       audio.play(b, studio ? 'studio' : demo ? 'demo' : 'track', {
         ready: () => A((item) => (item && item.id === id ? { ...item, pending: false } : item)),
-        end: stop,
+        end: () => {
+          stop()
+          const t = queue[0]
+          if (t && trackArtist(t)) listen(trackArtist(t), t, false, true, queue.slice(1))
+        },
         fail,
         step: (n, progress) => {
           document.documentElement.style.setProperty('--step', progress * 100 + '%')
@@ -860,7 +872,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
     <nav>
       {pages.map(([name, Icon], i) => (
         <React.Fragment key={name}>
-          {[0, 6, 13, 18].includes(i) && (
+          {[0, 6, 13, 19].includes(i) && (
             <small>
               {i === 0 ? 'Mon label' : i === 6 ? 'Progression' : i === 13 ? 'Industrie' : 'Système'}
             </small>
@@ -968,7 +980,12 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                     {t.feat
                       ? ' feat. ' + (g.team.find((z) => z.id === t.feat) ?? guests.get(t.feat))?.name
                       : ''}{' '}
-                    · {t.release ? 'Piste ' + t.position : t.album ? 'Album' : 'Single'}
+                    ·{' '}
+                    {t.release
+                      ? (t.format || 'Album') + ' · Piste ' + t.position
+                      : t.album
+                        ? 'Album'
+                        : 'Single'}
                   </p>
                 </div>
                 <div>
@@ -1002,7 +1019,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
   )
 
   const rank = ranking.findIndex((r) => r.mine) + 1
-  const cost = E.cost(g, album, promo) + (invite?.fee || 0)
+  const cost = E.cost(g, album, promo, album ? format : '') + (invite?.fee || 0)
   const dates = a ? route.map((city) => E.quote(g, a, venue, city, ticket)) : []
   const routeCost = E.sum(dates.map((q) => q.fee)),
     gross = E.sum(dates.map((q) => q.income))
@@ -1133,8 +1150,22 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
             </div>
           </div>
           <div className="view" key={page}>
+            {page === 'Plateformes' && (
+              <Platforms
+                g={g}
+                act={act}
+                go={go}
+                portrait={(a) => <Portrait a={a} />}
+                clip={openClip}
+                playing={playing?.id}
+                play={(t, q) => listen(trackArtist(t), t, false, q.length > 0, q)}
+              />
+            )}
+            {page === 'Marché' && <Offers g={g} act={act} go={go} />}
             {page === 'Empire' && <EmpireView g={g} act={act} go={go} />}
             {page === 'Awards' && <HonorsView g={g} go={go} act={act} />}
+            {page === 'Awards' && <StudioLegacy g={g} act={act} go={go} />}
+            {page === 'Awards' && <Legacy g={g} act={act} go={go} />}
             {page === 'Marché' && (
               <Market initial={partner} g={g} act={act} go={go} portrait={(a) => <Portrait a={a} />} />
             )}
@@ -1228,6 +1259,17 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                     Empire
                   </button>
                 </div>
+                <button className="careerNotice" onClick={() => go('Plateformes')}>
+                  <Disc3 />
+                  Plateformes · Musique, clips et actualités
+                  <ArrowRight />
+                </button>
+                {g.dynasty?.history[0]?.startsWith('J' + g.day + ' ·') && (
+                  <p className="advice">{g.dynasty.history[0]}</p>
+                )}
+                <Campaign g={g} act={act} go={go} />
+                <Echoes g={g} act={act} go={go} />
+                <Story g={g} act={act} go={go} portrait={(a) => <Portrait a={a} />} />
                 <Hub g={g} go={go} />
                 {g.world?.bulletin && (
                   <button className="careerNotice" onClick={() => go('BeatFeed')}>
@@ -1284,6 +1326,28 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
             {page === 'Live Tour' && <LiveTour g={g} act={act} go={go} />}
             {page === 'Explorer' && (
               <>
+                {g.day > 30 && (
+                  <details className="panel bureau" open>
+                    <summary>Nouvelle génération · saison {I.season(g.day)}</summary>
+                    <p>Quatre espoirs par saison. Négocie avant la prochaine promotion.</p>
+                    {Dyn.wave(g).map((t) => (
+                      <div key={t.id} className="trade">
+                        <Portrait a={t} />
+                        <div>
+                          <b>
+                            {t.name} · {t.age} ans
+                          </b>
+                          <p>
+                            {t.genre} · potentiel {t.potential}
+                          </p>
+                          <button className="link" onClick={() => sheet(t)}>
+                            Négocier · {money(t.requestedAdvance)}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </details>
+                )}
                 <div className="filters">
                   <label>
                     <Search />
@@ -1381,6 +1445,12 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                         </div>
                       </div>
                       {preview(a)}
+                      <Relations a={a} g={g} act={act} go={go} />
+                      {Dyn.retired(g, a.id) && (
+                        <button className="secondary full" onClick={() => go('Awards')}>
+                          Devenir mentor
+                        </button>
+                      )}
                       <Specialty a={a} />
                       {active(g, a) && <Wish a={a} g={g} act={act} />}
                       <button className="careerNotice" onClick={() => go('Messages')}>
@@ -1438,13 +1508,18 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                         ) : (
                           <button
                             className="primary"
+                            disabled={Dyn.retired(g, a.id)}
                             onClick={() =>
                               g.life?.departures[a.id] !== undefined
                                 ? (Partner(g.life.departures[a.id]), go('Marché'))
                                 : sheet(a)
                             }
                           >
-                            {g.life?.departures[a.id] !== undefined ? 'Marché' : 'Renouveler'}
+                            {Dyn.retired(g, a.id)
+                              ? 'Retraite'
+                              : g.life?.departures[a.id] !== undefined
+                                ? 'Marché'
+                                : 'Renouveler'}
                           </button>
                         )}
                       </div>
@@ -1604,24 +1679,85 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                           placeholder="Nom du morceau"
                         />
                       </label>
-                      <div className="switch">
+                      <div className="switch formats">
                         <button aria-pressed={!album} onClick={() => Album(false)}>
                           Single
                         </button>
-                        <button
-                          aria-pressed={album}
-                          onClick={() => {
-                            Album(true)
-                            if (!sides.length)
-                              Sides(I.sides(beat, title || g.tracks.length + 1 + ' · ' + a.name))
-                          }}
-                        >
-                          Album
-                        </button>
+                        {['EP', 'Album', 'Mixtape'].map((f) => (
+                          <button
+                            key={f}
+                            aria-pressed={album && format === f}
+                            onClick={() => {
+                              Album(true)
+                              Format(f)
+                              if (!sides.length || format !== f)
+                                Sides(
+                                  I.sides(beat, title || g.tracks.length + 1 + ' · ' + a.name).slice(
+                                    0,
+                                    f === 'EP' ? 2 : 6,
+                                  ),
+                                )
+                            }}
+                          >
+                            {f}
+                          </button>
+                        ))}
                       </div>
+                      {album && (
+                        <p>
+                          {format === 'EP'
+                            ? '3 à 6 pistes'
+                            : format === 'Mixtape'
+                              ? '3 à 20 pistes · diffusion offerte, aucune recette de lancement ou d’écoute directe.'
+                              : '7 à 20 pistes'}
+                        </p>
+                      )}
+                      {g.tracks.some((t) => t.artist === a.id) && (
+                        <details className="covers">
+                          <summary>Reprendre un morceau du catalogue</summary>
+                          <p>Une nouvelle version conserve la mélodie. Les invités doivent être réengagés.</p>
+                          {g.tracks
+                            .filter((t) => t.artist === a.id)
+                            .map((t) => (
+                              <div key={t.id} className="hitRow">
+                                <div>{t.name}</div>
+                                {['Remix', 'Acoustique', 'Deluxe'].map((f, i) => (
+                                  <button
+                                    className="link"
+                                    key={f}
+                                    onClick={() => {
+                                      const b = structuredClone(t.beat)
+                                      delete b.duet
+                                      if (!i) {
+                                        b.bpm = Math.min(180, b.bpm + 12)
+                                        b.rows[2] = b.rows[2].map((v, j) => j % 2 === 0 || v)
+                                      }
+                                      if (i === 1) {
+                                        b.bpm = Math.max(65, b.bpm - 15)
+                                        b.rows[2].fill(false)
+                                        b.rows[0] = b.rows[0].map((v, j) => v && j % 4 === 0)
+                                      }
+                                      const name = t.name.slice(0, 32) + ' · ' + f
+                                      setBeat(b)
+                                      Title(name)
+                                      Feat('')
+                                      Album(i === 2)
+                                      Format(i === 2 ? 'Album' : '')
+                                      Sides(i === 2 ? I.sides(b, name) : [])
+                                    }}
+                                  >
+                                    {f}
+                                  </button>
+                                ))}
+                              </div>
+                            ))}
+                        </details>
+                      )}
+                      <Campaign g={g} act={act} go={go} id={a.id} />
                       <CoverStudio name={title} artist={a.name} n={cover} set={Cover} />
                       {album && (
                         <Tracklist
+                          format={format}
                           title={title}
                           beat={beat}
                           sides={sides}
@@ -1682,12 +1818,15 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                         </select>
                       </label>
                       <p>
-                        {feat && guests.get(feat) && (
+                        {feat && (guests.get(feat) || g.team.find((t) => t.id === feat)) && (
                           <>
-                            Alchimie · {Social.chemistry(g, a, guests.get(feat)!)} %<br />
+                            {Dyn.group(g, a.id, feat)} Alchimie ·{' '}
+                            {Social.chemistry(g, a, g.team.find((t) => t.id === feat) || guests.get(feat)!)} %
+                            <br />
                           </>
                         )}
-                        Énergie requise · {album ? 60 : 30} % {feat && !invite ? ' + 20 % pour le duo' : ''}
+                        Énergie requise · {album ? (format === 'Album' ? 60 : 45) : 30} %{' '}
+                        {feat && !invite ? ' + 20 % pour le duo' : ''}
                       </p>
                       <button
                         className="primary full"
@@ -1695,7 +1834,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                           !title.trim() ||
                           (!!feat && !invite && !available.some((t) => t.id === feat && t.energy >= 20)) ||
                           g.cash < cost ||
-                          a.energy < (album ? 60 : 30)
+                          a.energy < (album ? (format === 'Album' ? 60 : 45) : 30)
                         }
                         onClick={() => {
                           if (
@@ -1710,6 +1849,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                                 feat,
                                 invite,
                                 sides,
+                                album ? format : '',
                               )
                               H.get(s).covers[s.tracks[0].id] = cover
                               return result
@@ -1728,7 +1868,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                       >
                         {g.cash < cost
                           ? 'Budget insuffisant'
-                          : a.energy < (album ? 60 : 30)
+                          : a.energy < (album ? (format === 'Album' ? 60 : 45) : 30)
                             ? 'Énergie insuffisante'
                             : 'Publier · ' + money(cost)}
                       </button>
@@ -1953,7 +2093,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                     <>
                       {activeSelect}
                       {ranking
-                        .filter((r) => !r.mine)
+                        .filter((r) => !r.mine && !Dyn.closed(g, W.rivals.indexOf(r.name)))
                         .map((r, i) => {
                           const chance = Math.min(
                             92,
@@ -2133,6 +2273,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                       className="link"
                       onClick={() => {
                         N('')
+                        Mode(0)
                         D('new')
                       }}
                     >
@@ -2344,7 +2485,10 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                   <Disc3 />
                 </div>
                 <small>
-                  {last.album ? 'Album · ' + releaseTracks.length + ' pistes' : 'Single'} en ligne
+                  {last.release
+                    ? (last.format || 'Album') + ' · ' + releaseTracks.length + ' pistes'
+                    : 'Single'}{' '}
+                  en ligne
                 </small>
                 <h2>{last.name}</h2>
                 <div className="stats">
@@ -2383,7 +2527,8 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                 onSubmit={(e) => {
                   e.preventDefault()
                   if (!newName.trim()) return
-                  if (modal === 'new') loadSave(E.career(newName.trim(), mode))
+                  if (modal === 'new')
+                    loadSave(mode === 4 ? E.successor(g, newName.trim()) : E.career(newName.trim(), mode))
                   else {
                     commit({ ...g, label: newName.trim() })
                     D('')
@@ -2395,13 +2540,18 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                 {modal === 'new' && (
                   <>
                     <select aria-label="Mode de jeu" value={mode} onChange={(e) => Mode(+e.target.value)}>
+                      {g.honors?.awards.length > 0 && <option value={4}>Nouvelle Partie +</option>}
                       {H.modes.map((n, i) => (
                         <option key={i} value={i}>
                           {n}
                         </option>
                       ))}
                     </select>
-                    <p>{H.briefs[mode]}</p>
+                    <p>
+                      {mode === 4
+                        ? 'Carrière classique · +5 réputation. Conserve les records de tes anciens labels dans Awards. Exporte ta partie pour la rejouer.'
+                        : H.briefs[mode]}
+                    </p>
                   </>
                 )}
                 <input

@@ -397,3 +397,100 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+.intimate {
+  background: linear-gradient(125deg, #241838, #12131c 70%);
+  border: 1px solid #aa81f744;
+  animation: appear 0.38s both;
+}
+.intimate .secondary {
+  margin-top: 8px;
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+}
+.intimate h3 {
+  margin-top: 18px;
+}
+.intimate .trade h3 {
+  margin: 5px 0;
+}
+.intimate .trade small,
+.intimate > small {
+  color: var(--accent);
+}
+.intimate .trade + p {
+  font-size: clamp(16px, 2vw, 20px);
+  color: white;
+  line-height: 1.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .intimate {
+    animation: none;
+  }
+}
+.seasonArt.station {
+  background-image: linear-gradient(100deg, #151022 5%, #46276da8), url(/art/city-6.webp);
+}
+.seasonArt.channel1 {
+  background-image: linear-gradient(100deg, #170817, #c7583e77), url(/art/city-7.webp);
+}
+.seasonArt.channel2 {
+  background-image: linear-gradient(100deg, #061a20, #20818666), url(/art/city-1.webp);
+}
+.seasonArt.channel3 {
+  background-image: linear-gradient(100deg, #121419, #404d3266), url(/art/stage.webp);
+}
+.station h2 {
+  font-size: clamp(34px, 7vw, 85px);
+}
+.station svg {
+  color: var(--accent);
+}
+.recordGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(204px, 100%), 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+.recordGrid .panel {
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.recordCover {
+  position: relative;
+  width: 100%;
+  display: block;
+}
+.recordCover .sleeve {
+  margin: 0 auto 10px;
+}
+.recordCover > svg {
+  position: absolute;
+  top: 8%;
+  right: 7%;
+  background: #000b;
+  border-radius: 50%;
+  padding: 8px;
+  width: 40px;
+  height: 40px;
+  color: var(--accent);
+}
+.recordCover:hover .sleeve i {
+  animation: appear 0.5s both;
+}
+.services {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+}
+.services button {
+  min-width: 0;
+}
+@media (max-width: 520px) {
+  .switch.formats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .switch.formats button {
+    min-height: 44px;
+  }
+}

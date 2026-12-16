@@ -1,3 +1,4 @@
+import * as Dyn from './dynasty'
 import type { Game } from './engine'
 import { Artist, hash } from './roster'
 import * as W from './world'
@@ -50,6 +51,7 @@ export const chemistry = (g: Game, a: Artist, b: Artist) =>
   Math.min(
     100,
     35 +
+      Math.round(Dyn.bond(g, a.id, b.id) * 0.3) +
       (hash([a.id, b.id].sort().join(':')) % 30) +
       (a.genre === b.genre ? 12 : 4) +
       (a.personality === b.personality ? 10 : 0) +
@@ -89,6 +91,10 @@ export function publishPost(g: Game, text: string, artist: string) {
   if (!a || !text.trim() || text.length > 140) throw Error('Choisis un artiste et écris un message.')
   once(g, 'post' + g.day)
   life(g).posts++
+  if (g.journal) {
+    const posts = (g.journal.posts ??= {})
+    posts[artist] = (posts[artist] || 0) + 1
+  }
   const n = 80 + Math.round(W.trust(a) * 1.8) + Math.min(1500, Math.floor(a.fans * 0.003))
   a.fans += n
   W.post(g, g.label, text.trim(), a.id)
@@ -148,7 +154,7 @@ export function partner(g: Game, i: number) {
   if (!patrons[i] || g.life?.sponsor) throw Error('Partenariat indisponible.')
   once(g, 'brand' + I.week(g.day))
   const goal = [1, 2, 3][i]
-  life(g).sponsor = { name: patrons[i], start: g.tracks.length, until: g.day + 7, goal, reward: 9500 * goal }
+  life(g).sponsor = { name: patrons[i], start: g.tracks.length, until: g.day + 6, goal, reward: 9500 * goal }
   return patrons[i] + ' · campagne signée'
 }
 export function follow(g: Game) {
@@ -170,8 +176,8 @@ export function follow(g: Game) {
     delete l.story
   }
   const sponsor = l.sponsor
-  if (sponsor && (g.tracks.length - sponsor.start >= sponsor.goal || g.day > sponsor.until)) {
-    const won = g.tracks.length - sponsor.start >= sponsor.goal
+  if (sponsor && (releasesSince(g, sponsor.start) >= sponsor.goal || g.day > sponsor.until)) {
+    const won = releasesSince(g, sponsor.start) >= sponsor.goal
     if (won) credit(g, sponsor.reward)
     W.post(
       g,
@@ -199,9 +205,13 @@ export function sell(g: Game, id: string, i: number) {
     working(g).length < 2 ||
     g.bookings.some((b) => b.artist === id) ||
     g.empire?.festival?.ids.includes(id) ||
+    g.rollout?.id === id ||
+    g.memories?.lesson?.student === id ||
+    g.journal?.pending?.id === id ||
     g.life?.story?.id === id
   )
     throw Error('Garde un artiste actif et honore les engagements en cours.')
+  if (Dyn.closed(g, i)) throw Error('Label en faillite.')
   const price = sale(g, a, i)
   if (price <= 0) throw Error('Aucune offre.')
   label.budget -= price
@@ -213,4 +223,8 @@ export function sell(g: Game, id: string, i: number) {
   rapport(g, i, 6)
   W.post(g, label.name, a.name + ' nous rejoint.')
   return 'Contrat cédé · +' + price + ' €'
+}
+export function releasesSince(g: Game, start: number) {
+  return g.tracks.slice(0, Math.max(0, g.tracks.length - start)).filter((t) => !t.release || t.position === 1)
+    .length
 }
