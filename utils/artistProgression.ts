@@ -55,7 +55,7 @@ export function applyExperience(artist: Talent, xpGain: number): Talent {
 
     // Restore some energy and mood on level up
     updated.mood = clamp((updated.mood || 50) + randomBetween(seed + 41 + iterations, 3, 8));
-    updated.energy = clamp((updated.energy || 50) + randomBetween(seed + 51 + iterations, 5, 12));
+    updated.energy = clamp((updated.energy ?? 50) + randomBetween(seed + 51 + iterations, 5, 12));
 
     iterations += 1;
   }

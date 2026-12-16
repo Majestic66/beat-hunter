@@ -1,7 +1,7 @@
 // Service de simulation avec "Grok AI" intégré
 // Génère des rookies fictifs avec des noms originaux et des personnalités variées
 
-import { Talent, Genre, Personality, Release } from "../types";
+import { Talent, Genre, Personality, Release, GameEvent, EventType } from "../types";
 import { frenchArtists } from "../utils/randomArtistSelector";
 import { usArtists } from "../utils/randomArtistSelectorUS";
 import { japanArtists } from "../utils/randomArtistSelectorJapan";
@@ -127,7 +127,7 @@ function generateArtistName(countryName: string, seed: number): string {
 
 // Générateur de personnalités variées (inspiré par Grok - penseur créatif)
 function generatePersonality(seed: number): Personality {
-  const personalities: Personality[] = ['Ambitious', 'Humble', 'Stubborn', 'Greedy', 'Visionary'];
+  const personalities: Personality[] = [Personality.Ambitious, Personality.Humble, Personality.Stubborn, Personality.Greedy, Personality.Visionary];
   return personalities[seed % personalities.length];
 }
 
@@ -586,7 +586,7 @@ export async function generateRandomEvent(): Promise<GameEvent> {
   const eventTypes: GameEvent[] = [
     {
       id: 'event_' + Date.now(),
-      type: 'Concert',
+      type: EventType.Concert,
       title: 'Concert Surprise',
       description: 'Un concert improvisé attire une foule inattendue !',
       date: Date.now(),
@@ -603,7 +603,7 @@ export async function generateRandomEvent(): Promise<GameEvent> {
     },
     {
       id: 'event_' + Date.now(),
-      type: 'Festival',
+      type: EventType.Festival,
       title: 'Festival Underground',
       description: 'Un petit festival local cherche des artistes émergents.',
       date: Date.now(),
@@ -620,7 +620,7 @@ export async function generateRandomEvent(): Promise<GameEvent> {
     },
     {
       id: 'event_' + Date.now(),
-      type: 'AwardShow',
+      type: EventType.AwardShow,
       title: 'Cérémonie de Remise de Prix',
       description: 'Une cérémonie locale récompense les talents musicaux.',
       date: Date.now(),
@@ -653,7 +653,7 @@ export async function generateCollaboration(artist1: Talent, artist2: Talent): P
 
   return {
     id: 'collab_' + Date.now(),
-    type: 'Collaboration',
+    type: EventType.Collaboration,
     title: collaborationTitles[Math.floor(Math.random() * collaborationTitles.length)],
     description: `Une collaboration inattendue entre ${artist1.name} et ${artist2.name} crée des étincelles !`,
     date: Date.now(),

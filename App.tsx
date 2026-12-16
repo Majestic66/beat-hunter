@@ -1,1223 +1,1726 @@
+import React, { useEffect, useRef, useState } from 'react'
+import {
+  LayoutGrid,
+  Radio,
+  MicVocal,
+  AudioLines,
+  Trophy,
+  ShoppingBag,
+  CalendarDays,
+  Volume2,
+  VolumeX,
+  UsersRound,
+  Wallet,
+  Star,
+  ChevronRight,
+  ChevronLeft,
+  ArrowRight,
+  Plus,
+  Play,
+  Pause,
+  Heart,
+  X,
+  Check,
+  ChartNoAxesCombined,
+  Search,
+  Disc3,
+  Zap,
+  Target,
+  Save,
+  FolderOpen,
+  Download,
+  Upload,
+  Trash2,
+  ArrowUpRight,
+  RotateCcw,
+  RefreshCcw,
+  Music2,
+  Menu,
+  Gamepad2,
+  Headphones,
+  FastForward,
+  SlidersHorizontal,
+  Ticket,
+  Info,
+  PenLine,
+} from 'lucide-react'
+import { Artist, artists, flag, markets, skillLabels, skills, hash } from './roster'
+import * as E from './engine'
+import { Game, Track, fmt, money, short, active, goals, addLog, fans, streams, shows } from './engine'
+import * as audio from './sound'
+import { Beat, beatFor } from './sound'
+import './game.css'
 
-import React, { useState, useEffect } from 'react';
-import Sidebar from './components/Sidebar';
-import FRENCH_ARTISTS from './utils/randomArtistSelectorFrance';
-import WorldMap from './components/WorldMap';
-import TalentCard from './components/TalentCard';
-import NegotiationModal from './components/NegotiationModal';
-import ArtistManager from './components/ArtistManager';
-import NewsTicker from './components/NewsTicker';
-import EventManager from './components/EventManager';
-import EquipmentShop from './components/EquipmentShop';
-import SkillTree from './components/SkillTree';
-import MiniGame from './components/MiniGame';
-import RivalrySystem from './components/RivalrySystem';
-import QuestSystem from './components/QuestSystem';
-import WeatherSystem from './components/WeatherSystem';
-import SaveLoadSystem from './components/SaveLoadSystem';
-import StatisticsSystem from './components/StatisticsSystem';
-import CareerMode from './components/CareerMode';
-import TourPlanner from './components/TourPlanner';
-import { GameState, Talent, Release, GameEvent, Equipment, Achievement, Skill, SkillType, RivalLabel, Quest, WeatherEffect, CareerMilestone, MiniGameResult, Contract, Personality } from './types';
-import { generateTalentsForCountry, generateGlobalNews, generateRandomEvent, generateCollaboration, generateSpecialization, generateExtendedChatResponse, updateAllSACEMRevenues, ageArtists, calculateSACEMRevenue } from './services/geminiService';
-import { INITIAL_BUDGET, INITIAL_REPUTATION, ACHIEVEMENTS, MARKET_TRENDS } from './constants';
-import { Loader2, Music, Building2, Calendar, ShoppingBag, Zap, Gamepad2, Crown, Scroll, Cloud, Save, BarChart3, Trophy, Menu, X } from 'lucide-react';
-import subscriptionService from './services/subscriptionService';
-import { applyExperience } from './utils/artistProgression';
-import skillsService from './utils/skillsService';
-import TrainingModal from './components/TrainingModal';
-import SubscriptionPage from './components/SubscriptionPage';
-
-const App: React.FC = () => {
-  const [gameState, setGameState] = useState<GameState>({
-    labelName: "EMPIRE RECORDS",
-    budget: INITIAL_BUDGET,
-    reputation: INITIAL_REPUTATION,
-    day: 1,
-    signedArtists: [],
-    notifications: ['Bienvenue, Producteur ! Scanne le monde pour trouver ta première pépite.'],
-    news: "",
-    equipment: [],
-    achievements: ACHIEVEMENTS.map(a => ({ ...a })),
-    activeEvents: [],
-    completedEvents: [],
-    gameMode: 'single',
-    marketTrends: { ...MARKET_TRENDS },
-    worldTour: {
-      active: false,
-      destinations: [],
-      progress: 0
-    },
-    // Nouveaux systèmes
-    talents: [],
-    rivalLabels: [
-      {
-        id: 'rival_1',
-        name: 'STARLIGHT ENTERTAINMENT',
-        specialty: 'Pop' as any,
-        country: 'USA',
-        popularity: 75,
-        revenue: 5000000,
-        talents: [],
-        rivalryLevel: 0
-      },
-      {
-        id: 'rival_2',
-        name: 'UNDERGROUND BEATS',
-        specialty: 'HipHop' as any,
-        country: 'France',
-        popularity: 60,
-        revenue: 3000000,
-        talents: [],
-        rivalryLevel: 0
-      },
-      {
-        id: 'rival_3',
-        name: 'ELECTRIC SOUNDS',
-        specialty: 'Electro' as any,
-        country: 'Germany',
-        popularity: 55,
-        revenue: 2500000,
-        talents: [],
-        rivalryLevel: 0
-      }
-    ],
-    quests: [
-      {
-        id: 'first_hit',
-        title: 'Premier Hit',
-        description: 'Faites en sorte qu\'un artiste atteigne 50 000 fans',
-        objectives: ['Atteindre 50 000 fans avec un artiste'],
-        rewards: ['50000€', 'Badge "Découvreur de Talents"'],
-        accepted: false,
-        completed: false,
-        type: 'achievement',
-        difficulty: 'easy'
-      },
-      {
-        id: 'millionaire',
-        title: 'Premier Million',
-        description: 'Atteignez 1 million d\'euros de revenus totaux',
-        objectives: ['Gagner 1 000 000€ au total'],
-        rewards: ['100000€ bonus', 'Badge "Magnat"'],
-        accepted: false,
-        completed: false,
-        type: 'achievement',
-        difficulty: 'medium'
-      }
-    ],
-    weather: {
-      type: 'sunny',
-      name: 'Ensoleillé',
-      description: 'Temps parfait pour les événements',
-      icon: null,
-      color: 'text-yellow-400',
-      bgColor: 'bg-yellow-500/20',
-      effects: {
-        eventBonus: 1.2,
-        performanceBonus: 1.1,
-        moodBonus: 0.1,
-        riskReduction: 0.8
-      }
-    },
-    completedCollaborations: 0,
-    totalEarnings: 0,
-    fans: 0,
-    experience: 0
-  });
-
-  const [scoutingResults, setScoutingResults] = useState<Partial<Talent>[]>([]);
-  const [isScouting, setIsScouting] = useState(false);
-  const [showSidebarMobile, setShowSidebarMobile] = useState(false);
-  const [selectedCountry, setSelectedCountry] = useState<string | null>(null);
-  const [activeNegotiation, setActiveNegotiation] = useState<Partial<Talent> | null>(null);
-  const [managedArtistId, setManagedArtistId] = useState<string | null>(null);
-  const [showLabelSetup, setShowLabelSetup] = useState(true);
-  const [showEventManager, setShowEventManager] = useState(false);
-  const [showEquipmentShop, setShowEquipmentShop] = useState(false);
-  const [showSkillTree, setShowSkillTree] = useState(false);
-  const [selectedArtistForSkills, setSelectedArtistForSkills] = useState<Talent | null>(null);
-  // Nouveaux états pour les composants
-  const [showMiniGame, setShowMiniGame] = useState(false);
-  const [selectedArtistForGame, setSelectedArtistForGame] = useState<Talent | null>(null);
-  const [showRivalrySystem, setShowRivalrySystem] = useState(false);
-  const [showQuestSystem, setShowQuestSystem] = useState(false);
-  const [showWeatherSystem, setShowWeatherSystem] = useState(false);
-  const [showSaveLoadSystem, setShowSaveLoadSystem] = useState(false);
-  const [showStatisticsSystem, setShowStatisticsSystem] = useState(false);
-  const [showCareerMode, setShowCareerMode] = useState(false);
-  const [showTourPlanner, setShowTourPlanner] = useState(false);
-  const [showSubscriptionPage, setShowSubscriptionPage] = useState(false);
-  const [showTrainingModal, setShowTrainingModal] = useState(false);
-
-  const handleUpdateState = (update: any) => {
-    setGameState(prev => {
-      let newState = { ...prev };
-      switch(update.type) {
-        case 'NEW_RELEASE': {
-          const { artistId, release } = update;
-          // Apply recoupment logic: label receives release revenue but a portion may be used to recoup the artist advance
-          newState.reputation += release.reputationGain || 5;
-          newState.signedArtists = newState.signedArtists.map(a => {
-            if (a.id === artistId) {
-              const contract = a.currentContract;
-              let recoupedFromThisRelease = 0;
-              if (contract && (contract.advance || 0) > 0) {
-                const recoupmentRate = contract.recoupmentRate ?? 1;
-                const already = contract.recoupedAmount ?? 0;
-                const remaining = Math.max(0, (contract.advance || 0) - already);
-                if (remaining > 0) {
-                  const recoupable = (release.revenue || 0) * (recoupmentRate);
-                  const amountToRecoup = Math.min(recoupable, remaining);
-                  recoupedFromThisRelease = amountToRecoup;
-                  // update contract's recoupedAmount
-                  contract.recoupedAmount = (contract.recoupedAmount || 0) + amountToRecoup;
-                  // record recoup history
-                  contract.recoupHistory = contract.recoupHistory || [];
-                  contract.recoupHistory.unshift({ releaseId: release.id, amount: amountToRecoup, date: Date.now() });
-                }
-              }
-
-              // Budget increases by revenue minus the amount taken to recoup the advance
-              newState.budget += (release.revenue || 0) - recoupedFromThisRelease;
-
-              // Apply base updates then apply XP/progression
-              const baseArtist = {
-                ...a,
-                totalRevenue: (a.totalRevenue || 0) + (release.revenue || 0),
-                popularity: Math.min(100, (a.popularity || 0) + (release.buzz / 12)),
-                releaseHistory: [release, ...a.releaseHistory],
-                relationship: Math.min(100, a.relationship + (release.buzz > 40 ? 4 : -6)),
-                mood: Math.min(100, a.mood + 10),
-                energy: Math.max(0, a.energy - 20),
-                currentContract: contract
-              } as any;
-
-                let updatedArtist = applyExperience(baseArtist, 50);
-                // Allocate skill XP from this release and notify on level ups
-                const res = skillsService.allocateSkillXPForRelease(updatedArtist, release);
-                if (res.reports && res.reports.length > 0) {
-                  newState.notifications = [
-                    ...newState.notifications,
-                    ...res.reports.map(r => `${baseArtist.name} a monté ${r.type} ${r.oldLevel} → ${r.newLevel}`)
-                  ].slice(-5 - res.reports.length);
-                }
-                updatedArtist = res.artist;
-
-              // If recoup complete, notify
-              if (contract && (contract.recoupedAmount || 0) >= (contract.advance || 0) && (contract.advance || 0) > 0) {
-                newState.notifications = [...newState.notifications, `${updatedArtist.name} : avance entièrement recouvrée`].slice(-5);
-              }
-
-              return updatedArtist;
-            }
-            if (release.collaborators?.includes(a.id)) {
-              // collaborators get a share, no recoup against their contracts here
-              return {
-                ...a,
-                totalRevenue: (a.totalRevenue || 0) + (release.revenue * 0.2),
-                popularity: Math.min(100, (a.popularity || 0) + (release.buzz / 18)),
-                relationship: Math.min(100, a.relationship + 3)
-              };
-            }
-            return a;
-          });
-          newState.notifications = [...newState.notifications, `Succès ! ${release.songTitle} rapporte ${release.revenue}€`].slice(-5);
-          break;
-        }
-        case 'RELATIONSHIP_CHANGE': {
-          newState.signedArtists = newState.signedArtists.map(a => 
-            a.id === update.artistId ? { ...a, relationship: Math.max(0, Math.min(100, a.relationship + update.amount)) } : a
-          );
-          break;
-        }
-        case 'RENEGOTIATE_CONTRACT': {
-          newState.signedArtists = newState.signedArtists.map(a => 
-            a.id === update.artistId ? { ...a, currentContract: { ...a.currentContract, royalty: update.newRoyalty } } : a
-          );
-          newState.notifications = [...newState.notifications, `Contrat renégocié pour ${update.artistName}`].slice(-5);
-          break;
-        }
-        default: break;
-      }
-      return newState;
-    });
-  };
-
-  const handleCountryClick = async (countryName: string) => {
-    if (isScouting) return;
-    // Block non-France scouting unless premium subscription active
-    if (countryName !== 'France' && !(gameState.subscription && gameState.subscription.active)) {
-      setSelectedCountry(countryName);
-      setGameState(prev => ({ ...prev, notifications: [...prev.notifications, 'Accès restreint : abonnez-vous au Premium pour scouter hors de France.'].slice(-5) }));
-      setShowSubscriptionPage(true);
-      return;
-    }
-
-    setSelectedCountry(countryName);
-    setIsScouting(true);
-    setScoutingResults([]);
-    try {
-      const talents = await generateTalentsForCountry(countryName);
-      // Remove duplicates: artists already signed or repeated in the result
-      const existingIds = new Set(gameState.signedArtists.map(a => a.id));
-      const existingNames = new Set(gameState.signedArtists.map(a => (a.name || '').toLowerCase().trim()));
-      const seenIds = new Set<string>();
-      const seenNames = new Set<string>();
-      const unique = talents.filter(t => {
-        if (!t.id) return false;
-        const nameKey = (t.name || '').toLowerCase().trim();
-        // skip if already signed by id or name
-        if (existingIds.has(t.id)) return false;
-        if (existingNames.has(nameKey)) return false;
-        // skip duplicates inside the generated batch by id or by name
-        if (seenIds.has(t.id) || (nameKey && seenNames.has(nameKey))) return false;
-        seenIds.add(t.id);
-        if (nameKey) seenNames.add(nameKey);
-        return true;
-      });
-      setScoutingResults(unique);
-    } catch (error) {
-      setGameState(prev => ({ ...prev, notifications: [...prev.notifications, "Erreur quota API. Réessayez bientôt."] }));
-    } finally {
-      setIsScouting(false);
-    }
-  };
-
-  const finalizeContract = (contract: Contract) => {
-    if (!activeNegotiation) return;
-    const newArtist: Talent = {
-      ...activeNegotiation as Talent,
-      level: 1,
-      experience: 0,
-      skills: [
-        { type: SkillType.Production, level: 1, experience: 0 },
-        { type: SkillType.Songwriting, level: 1, experience: 0 },
-        { type: SkillType.Performance, level: 1, experience: 0 },
-        { type: SkillType.Marketing, level: 1, experience: 0 },
-        { type: SkillType.Networking, level: 1, experience: 0 },
-        { type: SkillType.Innovation, level: 1, experience: 0 }
-      ],
-      mood: 80,
-      energy: 100,
-      achievements: [],
-      collaborations: [],
-      relationship: 60,
-      releaseHistory: [],
-      currentContract: {
-        artistId: contract.artistId,
-        advance: contract.advance,
-        royalty: contract.royalty,
-        duration: contract.duration ?? 24,
-        status: contract.status || 'active',
-        recoupmentRate: contract.recoupmentRate ?? 1,
-        exclusivity: contract.exclusivity ?? true,
-        optionPeriods: contract.optionPeriods ?? 0,
-        buyout: contract.buyout ?? 0,
-        recoupedAmount: 0
-      }
-    };
-    setGameState(prev => ({
-      ...prev,
-      budget: prev.budget - contract.advance,
-      reputation: prev.reputation + 5,
-      signedArtists: [...prev.signedArtists, newArtist],
-      notifications: [...prev.notifications, `${newArtist.name} a signé !`].slice(-5)
-    }));
-    setActiveNegotiation(null);
-    setScoutingResults(prev => prev.filter(t => t.id !== activeNegotiation.id));
-  };
-
-  const recruitAllFrenchArtists = () => {
-    // Build full Talent entries from the partial descriptors
-    const now = Date.now();
-    const existingNames = new Set(gameState.signedArtists.map(a => (a.name || '').toLowerCase().trim()));
-    const newOnes = FRENCH_ARTISTS.filter(p => p.name && !existingNames.has((p.name || '').toLowerCase().trim()));
-    if (newOnes.length === 0) {
-      setGameState(prev => ({ ...prev, notifications: [...prev.notifications, 'Aucun artiste français restant à recruter.'].slice(-5) }));
-      return;
-    }
-
-    const created = newOnes.map((p, i) => {
-      const idBase = (p.name || 'artist').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      const id = `${idBase}-${now}-${i}`;
-      const skills = [
-        { type: SkillType.Production, level: 1, experience: 0 },
-        { type: SkillType.Songwriting, level: 1, experience: 0 },
-        { type: SkillType.Performance, level: 1, experience: 0 },
-        { type: SkillType.Marketing, level: 1, experience: 0 },
-        { type: SkillType.Networking, level: 1, experience: 0 },
-        { type: SkillType.Innovation, level: 1, experience: 0 }
-      ];
-
-      const advance = 0;
-      const royalty = 12;
-
-      const talent = {
-        id,
-        name: p.name || `Artiste ${i}`,
-        age: Math.floor(Math.random() * 18) + 18,
-        country: 'France',
-        genre: (p.genre as any) || undefined,
-        potential: Math.floor(Math.random() * 40) + 60,
-        fame: Math.floor(Math.random() * 20),
-        charisma: Math.floor(Math.random() * 50) + 50,
-        personality: Personality.Creative,
-        bio: p.bio || '',
-        avatar: p.avatar || '/artist-photos/default.jpg',
-        requestedAdvance: advance,
-        requestedRoyalty: royalty,
-        totalRevenue: 0,
-        popularity: Math.floor(Math.random() * 40) + 20,
-        relationship: 60,
-        releaseHistory: [],
-        currentContract: {
-          artistId: id,
-          advance,
-          royalty,
-          duration: 24,
-          status: 'active',
-          recoupmentRate: 1,
-          exclusivity: true,
-          optionPeriods: 0,
-          buyout: 0,
-          recoupedAmount: 0
-        },
-        level: 1,
-        experience: 0,
-        skills,
-        mood: 80,
-        energy: 100,
-        achievements: [],
-        collaborations: []
-      } as any;
-
-      return talent;
-    });
-
-    setGameState(prev => ({
-      ...prev,
-      signedArtists: [...prev.signedArtists, ...created],
-      notifications: [...prev.notifications, `Recrutement : ${created.length} artistes français signés !`].slice(-5)
-    }));
-  };
-
-  // Gestion des événements
-  const handleEventAction = async (eventId: string, action: 'join' | 'decline') => {
-    if (action === 'decline') {
-      setGameState(prev => ({
-        ...prev,
-        activeEvents: prev.activeEvents.filter(e => e.id !== eventId)
-      }));
-      return;
-    }
-
-    const event = gameState.activeEvents.find(e => e.id === eventId);
-    if (!event) return;
-
-    // Participer à l'événement
-    setGameState(prev => {
-      const newState = { ...prev };
-              if (event.rewards.budget) newState.budget += event.rewards.budget;
-      if (event.rewards.reputation) newState.reputation += event.rewards.reputation;
-
-      // Distribuer l'XP aux artistes participants
-        if (event.rewards.experience) {
-        newState.signedArtists = newState.signedArtists.map(artist => {
-          if (event.participants.includes(artist.id)) {
-            const withXP = applyExperience(artist, event.rewards.experience!);
-            const res = skillsService.allocateSkillXPForEvent(withXP, event);
-            // push notifications for skill level ups
-            if (res.reports && res.reports.length > 0) {
-              newState.notifications = [
-                ...newState.notifications,
-                ...res.reports.map(r => `${withXP.name} a atteint le niveau ${r.newLevel} en ${r.type}`)
-              ].slice(-5 - res.reports.length);
-            }
-            return res.artist;
-          }
-          return artist;
-        });
-      }
-
-      newState.activeEvents = newState.activeEvents.filter(e => e.id !== eventId);
-      newState.completedEvents.push(eventId);
-      newState.notifications = [...newState.notifications, `Événement "${event.title}" terminé avec succès !`].slice(-5);
-
-      return newState;
-    });
-  };
-
-  const openSubscriptionPage = () => setShowSubscriptionPage(true);
-  const closeSubscriptionPage = () => setShowSubscriptionPage(false);
-  const openTrainingModal = () => setShowTrainingModal(true);
-  const closeTrainingModal = () => setShowTrainingModal(false);
-
-  const subscribePremium = async () => {
-    // Create mocked checkout session (placeholder for Stripe integration later)
-    try {
-      const session = await subscriptionService.createCheckoutSession('premium', 399);
-      // For now, mark subscription active locally and set expiry to 7 days
-      const now = Date.now();
-      const expiresAt = now + 7 * 24 * 60 * 60 * 1000;
-      setGameState(prev => ({
-        ...prev,
-        subscription: {
-          active: true,
-          tier: 'premium',
-          price: 3.99,
-          currency: 'EUR',
-          startedAt: now,
-          expiresAt,
-          interval: 'weekly',
-          providerSessionId: session.sessionId
-        },
-        notifications: [...prev.notifications, "Abonnement Premium activé — accès mondial débloqué."].slice(-5)
-      }));
-      setShowSubscriptionPage(false);
-    } catch (e) {
-      console.error('Subscription failed', e);
-      setGameState(prev => ({ ...prev, notifications: [...prev.notifications, 'Échec de l abonnement. Réessayez.'].slice(-5) }));
-    }
-  };
-
-  // Achat d'équipement
-  const handlePurchaseEquipment = (equipment: Equipment) => {
-    setGameState(prev => ({
-      ...prev,
-      budget: prev.budget - equipment.cost,
-      equipment: [...prev.equipment, equipment],
-      notifications: [...prev.notifications, `Équipement "${equipment.name}" acheté !`].slice(-5)
-    }));
-  };
-
-  // Amélioration de compétence
-  const handleSkillUpgrade = async (skillType: SkillType) => {
-    if (!selectedArtistForSkills) return;
-
-    const skill = selectedArtistForSkills.skills.find(s => s.type === skillType);
-    if (!skill || skill.level >= 10) return;
-
-    const cost = skill.level * 10000 + 5000;
-    if (selectedArtistForSkills.experience < cost) return;
-
-    setGameState(prev => ({
-      ...prev,
-      signedArtists: prev.signedArtists.map(artist => {
-        if (artist.id === selectedArtistForSkills.id) {
-          const updatedSkills = artist.skills.map(s =>
-            s.type === skillType
-              ? { ...s, level: s.level + 1, experience: 0 }
-              : s
-          );
-          return {
-            ...artist,
-            skills: updatedSkills,
-            experience: artist.experience - cost
-          };
-        }
-        return artist;
-      })
-    }));
-  };
-
-  // Session d'entraînement payante depuis le TrainingModal
-  const handleTrainSession = (artistId: string, skillType: SkillType, _costPlaceholder: number) => {
-    setGameState(prev => {
-      const artist = prev.signedArtists.find(a => a.id === artistId);
-      if (!artist) return prev;
-
-      const skill = (artist.skills || []).find(s => s.type === skillType) || { level: 1, experience: 0 } as any;
-      // Cost formula: base + per-level multiplier
-      const cost = 1000 + (skill.level || 1) * 2000;
-      if (prev.budget < cost) {
-        return { ...prev, notifications: [...prev.notifications, `Budget insuffisant pour une session (${cost}€)`].slice(-5) };
-      }
-
-      // XP gain scales with current skill level
-      const xpGain = 40 + (skill.level || 1) * 30;
-
-      // Apply cost and add XP with report
-      const afterBudget = prev.budget - cost;
-      const res = skillsService.addSkillXPWithReport(artist, skillType, xpGain as number);
-
-      const newState = { ...prev, budget: afterBudget } as any;
-      newState.signedArtists = newState.signedArtists.map(a => a.id === artistId ? res.artist : a);
-      if (res.reports && res.reports.length > 0) {
-        newState.notifications = [...newState.notifications, ...res.reports.map(r => `${artist.name} a monté ${r.type} ${r.oldLevel} → ${r.newLevel}`)].slice(-6);
-      } else {
-        newState.notifications = [...newState.notifications, `${artist.name} a gagné ${xpGain} XP en ${skillType}`].slice(-6);
-      }
-
-      // Close modal handled by caller; keep it open state separate
-      return newState;
-    });
-  };
-
-  // Gestionnaire pour les mini-jeux
-  const handleMiniGameComplete = (result: MiniGameResult) => {
-    if (!selectedArtistForGame) return;
-
-    setGameState(prev => ({
-      ...prev,
-      budget: prev.budget + result.reward,
-      signedArtists: prev.signedArtists.map(artist =>
-        artist.id === selectedArtistForGame.id
-          ? skillsService.allocateSkillXPForMiniGame(applyExperience(artist, result.experience), result)
-          : artist
-      ),
-      notifications: [...prev.notifications, `Mini-jeu terminé ! +${result.reward}€ et +${result.experience} XP`].slice(-5)
-    }));
-    setShowMiniGame(false);
-    setSelectedArtistForGame(null);
-  };
-
-  // Gestionnaire pour les actions de rivalité
-  const handleRivalryAction = (action: string, rivalId: string) => {
-    const rival = gameState.rivalLabels.find(r => r.id === rivalId);
-    if (!rival) return;
-
-    let cost = 0;
-    let successChance = 0.5;
-
-    switch (action) {
-      case 'sabotage':
-        cost = 50000;
-        successChance = 0.4;
-        break;
-      case 'poach':
-        cost = 100000;
-        successChance = 0.3;
-        break;
-      case 'marketing':
-        cost = 75000;
-        successChance = 0.6;
-        break;
-      case 'alliance':
-        cost = 25000;
-        successChance = 0.8;
-        break;
-    }
-
-    if (gameState.budget < cost) return;
-
-    const success = Math.random() < successChance;
-
-    setGameState(prev => ({
-      ...prev,
-      budget: prev.budget - cost,
-      rivalLabels: prev.rivalLabels.map(r =>
-        r.id === rivalId
-          ? {
-              ...r,
-              rivalryLevel: success ? Math.min(100, r.rivalryLevel + 10) : Math.max(0, r.rivalryLevel - 5)
-            }
-          : r
-      ),
-      notifications: [...prev.notifications,
-        success
-          ? `Action de rivalité réussie contre ${rival.name} !`
-          : `Action de rivalité échouée contre ${rival.name}...`
-      ].slice(-5)
-    }));
-  };
-
-  // Gestionnaire pour l'acceptation de quête
-  const handleQuestAccept = (questId: string) => {
-    setGameState(prev => ({
-      ...prev,
-      quests: prev.quests.map(quest =>
-        quest.id === questId ? { ...quest, accepted: true } : quest
-      )
-    }));
-  };
-
-  // Gestionnaire pour la complétion de quête
-  const handleQuestComplete = (questId: string) => {
-    setGameState(prev => ({
-      ...prev,
-      quests: prev.quests.map(quest =>
-        quest.id === questId ? { ...quest, completed: true } : quest
-      ),
-      budget: prev.budget + 50000, // Récompense exemple
-      notifications: [...prev.notifications, 'Quête complétée ! Récompenses reçues.'].slice(-5)
-    }));
-  };
-
-  // Gestionnaire pour le changement de météo
-  const handleWeatherChange = (newWeather: WeatherEffect) => {
-    setGameState(prev => ({
-      ...prev,
-      weather: newWeather
-    }));
-  };
-
-  // Gestionnaire pour le chargement de sauvegarde
-  const handleLoadGame = (saveData: GameState) => {
-    setGameState(saveData);
-    setShowSaveLoadSystem(false);
-  };
-
-  // Gestionnaire pour la complétion de jalon de carrière
-  const handleMilestoneComplete = (milestoneId: string) => {
-    setGameState(prev => ({
-      ...prev,
-      budget: prev.budget + 100000, // Récompense exemple
-      reputation: prev.reputation + 10,
-      notifications: [...prev.notifications, 'Jalon de carrière complété ! Félicitations !'].slice(-5)
-    }));
-  };
-
-  // Générer un événement aléatoire
-  const generateNewEvent = async () => {
-    try {
-      const newEvent = await generateRandomEvent();
-      setGameState(prev => ({
-        ...prev,
-        activeEvents: [...prev.activeEvents, newEvent].slice(-5), // Max 5 événements actifs
-        notifications: [...prev.notifications, `Nouvel événement disponible : ${newEvent.title}`].slice(-5)
-      }));
-    } catch (error) {
-      console.error('Erreur génération événement:', error);
-    }
-  };
-
-  useEffect(() => {
-    // Générer un événement toutes les 10 minutes
-    const eventTimer = setInterval(generateNewEvent, 600000);
-    return () => clearInterval(eventTimer);
-  }, []);
-
-  useEffect(() => {
-    // Augmentation à 5 minutes (300000ms) pour préserver le quota
-    const timer = setInterval(async () => {
-      const newNews = await generateGlobalNews();
-      setGameState(prev => ({ ...prev, day: prev.day + 1, news: newNews }));
-    }, 300000);
-    return () => clearInterval(timer);
-  }, []);
-
-  // Mise à jour périodique des revenus SACEM et vieillissement des artistes
-  useEffect(() => {
-    const monthlyTimer = setInterval(() => {
-      setGameState(prev => {
-        // Mettre à jour les revenus SACEM
-        const updatedArtistsWithSACEM = updateAllSACEMRevenues(prev.signedArtists);
-
-        // Calculer les revenus SACEM totaux du mois
-        const totalMonthlySACEM = updatedArtistsWithSACEM.reduce((total, artist) => {
-          return total + artist.releaseHistory.reduce((artistTotal, release) => {
-            const monthlySACEM = calculateSACEMRevenue(release, artist.popularity || 0);
-            return artistTotal + monthlySACEM;
-          }, 0);
-        }, 0);
-
-        // Faire vieillir les artistes (tous les 30 jours simulés)
-        const shouldAgeArtists = prev.day % 30 === 0;
-        const agedArtists = shouldAgeArtists ? ageArtists(updatedArtistsWithSACEM) : updatedArtistsWithSACEM;
-
-        // Retirer les artistes retraités
-        const activeArtists = agedArtists.filter(artist => !artist.retired);
-        const retiredArtists = agedArtists.filter(artist => artist.retired);
-
-        let notifications = [...prev.notifications];
-        if (totalMonthlySACEM > 0) {
-          notifications.push(`Revenus SACEM du mois : +${totalMonthlySACEM.toLocaleString()}€`);
-        }
-        if (retiredArtists.length > 0) {
-          retiredArtists.forEach(artist => {
-            notifications.push(`${artist.name} a pris sa retraite.`);
-          });
-        }
-
-        return {
-          ...prev,
-          signedArtists: activeArtists,
-          budget: prev.budget + totalMonthlySACEM,
-          notifications: notifications.slice(-5)
-        };
-      });
-    }, 300000); // Toutes les 5 minutes = 1 mois simulé
-
-    return () => clearInterval(monthlyTimer);
-  }, []);
-
-  if (showLabelSetup) {
-    return (
-      <div className="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-6">
-        <div className="max-w-md w-full glass p-10 rounded-[3rem] border border-white/10 space-y-8 relative shadow-2xl">
-          <div className="text-center space-y-2">
-            <Building2 className="w-16 h-16 text-violet-500 mx-auto mb-4" />
-            <h1 className="text-4xl font-black text-white italic tracking-tighter uppercase">Fonde ton label</h1>
-            <span className="text-sm font-medium text-slate-400 uppercase tracking-wider">Créé par Roseval Design</span>
-          </div>
-          <div className="space-y-4">
-            <input 
-              className="w-full bg-white/5 border border-white/10 px-6 py-4 rounded-2xl focus:border-violet-500 font-bold text-white text-center uppercase"
-              value={gameState.labelName}
-              onChange={(e) => setGameState(prev => ({ ...prev, labelName: e.target.value.toUpperCase() }))}
-              placeholder="NOM DU LABEL"
-            />
-            <button 
-              onClick={() => setShowLabelSetup(false)}
-              className="w-full py-5 bg-violet-600 hover:bg-violet-500 text-white font-black rounded-2xl transition-all shadow-xl shadow-violet-600/30"
-            >
-              LANCER LA CARRIÈRE
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+const pages = [
+  ['Accueil', LayoutGrid],
+  ['Explorer', Radio],
+  ['Artistes', MicVocal],
+  ['Studio', AudioLines],
+  ['Tournées', Ticket],
+  ['Matériel', ShoppingBag],
+  ['Missions', Target],
+  ['Classement', Trophy],
+  ['Statistiques', ChartNoAxesCombined],
+  ['Défi rythme', Gamepad2],
+  ['Sauvegardes', Save],
+] as const
+const key = 'beat-hunter.career.v2'
+const read = (k: string, back: any) => {
+  try {
+    return JSON.parse(localStorage.getItem(k) || 'null') ?? back
+  } catch {
+    return back
   }
-
-  const currentManagedArtist = gameState.signedArtists.find(a => a.id === managedArtistId);
-
+}
+const load = () => {
+  try {
+    return E.restore(read(key, null))
+  } catch {
+    return E.fresh()
+  }
+}
+const genres = [...new Set(artists.map((a) => String(a.genre)))].sort()
+const uid = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+function Portrait({ a }: { a: Artist }) {
+  const [failed, set] = useState(false)
+  if (a.portrait != null)
+    return (
+      <div
+        className="portrait"
+        style={{
+          backgroundImage: 'url(/art/roster.webp)',
+          backgroundPosition: ((a.portrait % 4) * 100) / 3 + '% ' + Math.floor(a.portrait / 4) * 50 + '%',
+        }}
+      />
+    )
+  if (a.avatar?.startsWith('/artist-photos/') && !failed)
+    return <img className="portrait" src={a.avatar} loading="lazy" onError={() => set(true)} alt="" />
   return (
-    <div className="flex flex-col md:flex-row h-screen w-full bg-slate-950 text-slate-100 overflow-hidden font-sans">
-      {/* Desktop sidebar */}
-      <div className="hidden md:block">
-        <Sidebar 
-          gameState={gameState} 
-          onSelectArtist={(artist) => setManagedArtistId(artist.id)}
-          onOpenSubscription={openSubscriptionPage}
-        />
+    <div className="portrait sleeve" style={{ '--h': hash(a.name) % 360 } as any}>
+      <i />
+      <strong>{a.name.slice(0, 2)}</strong>
+    </div>
+  )
+}
+function Meter({ v, max = 100 }: { v: number; max?: number }) {
+  return (
+    <div className="meter">
+      <div style={{ width: Math.min(100, (v / max) * 100) + '%' }} />
+    </div>
+  )
+}
+function Modal({ close, children }: { close: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current!
+    d.showModal()
+    return () => d.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <div className="inner">
+        <button aria-label="Fermer" className="round close" onClick={close}>
+          <X />
+        </button>
+        {children}
       </div>
-
-      {/* Mobile sidebar overlay */}
-      {showSidebarMobile && (
-        <div className="fixed inset-0 z-50 md:hidden">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowSidebarMobile(false)} />
-          <div className="absolute left-0 top-0 bottom-0 w-80 max-w-full">
-            <Sidebar gameState={gameState} onSelectArtist={(artist) => { setManagedArtistId(artist.id); setShowSidebarMobile(false); }} onOpenSubscription={openSubscriptionPage} />
+    </dialog>
+  )
+}
+function Equalizer() {
+  return (
+    <span className="eq">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <i style={{ animationDelay: -i * 0.18 + 's' }} key={i} />
+      ))}
+    </span>
+  )
+}
+function Contract({ a, act, g, close }: any) {
+  const [rate, setRate] = useState(a.requestedRoyalty),
+    [duration, setDuration] = useState(30),
+    [price, setPrice] = useState(E.demand(a, rate, 30))
+  const target = E.demand(a, rate, duration)
+  return (
+    <>
+      <div className="bio">
+        <Portrait a={a} />
+        <div>
+          <small>
+            {flag(a.country)} {a.country} · {a.age} ans
+          </small>
+          <h2>{a.name}</h2>
+          <p>{a.bio}</p>
+        </div>
+      </div>
+      <div className="stats">
+        {[
+          ['Potentiel', a.potential + '/100'],
+          ['Charisme', a.charisma + '/100'],
+          ['Fans', fmt(a.fans)],
+        ].map(([k, v]) => (
+          <div key={k}>
+            <small>{k}</small>
+            <b>{v}</b>
+          </div>
+        ))}
+      </div>
+      <h3>Négocier le contrat</h3>
+      <div className="row">
+        <span>Durée</span>
+        <div className="switch">
+          {[30, 60].map((n) => (
+            <button key={n} aria-pressed={duration === n} onClick={() => setDuration(n)}>
+              {n} jours
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="slider">
+        Royalties de l’artiste <b>{rate} %</b>
+        <input type="range" min="5" max="35" value={rate} onChange={(e) => setRate(+e.target.value)} />
+      </label>
+      <label className="slider">
+        Prime à la signature <b>{money(price)}</b>
+        <input
+          type="range"
+          min="500"
+          step="500"
+          max={Math.max(150000, target, price)}
+          value={price}
+          onChange={(e) => setPrice(+e.target.value)}
+        />
+      </label>
+      <p className="advice">
+        {target > price
+          ? 'Il manque ' +
+            money(target - price) +
+            ' pour convaincre ' +
+            a.name +
+            '. Augmente la prime ou les royalties.'
+          : 'Offre acceptée. Plus de royalties réduisent la prime demandée et tes futurs revenus.'}{' '}
+        {price !== target && (
+          <button className="link" onClick={() => setPrice(target)}>
+            Ajuster à {money(target)}
+          </button>
+        )}
+      </p>
+      <button
+        className="primary full"
+        disabled={price < target || g.cash < price}
+        onClick={() => {
+          if (act((s: Game) => E.sign(s, a, rate, duration, price))) close()
+        }}
+      >
+        {g.cash < price ? 'Budget insuffisant' : 'Signer pour ' + money(price)}
+        <PenLine />
+      </button>
+    </>
+  )
+}
+function Rhythm({
+  finish,
+  played,
+  running,
+  sound,
+}: {
+  finish: (n: number) => void
+  played: boolean
+  running: (v: boolean) => void
+  sound: boolean
+}) {
+  const [hits, H] = useState<number[]>([]),
+    [live, L] = useState(false)
+  const start = useRef(0),
+    frame = useRef(0),
+    cursor = useRef<HTMLDivElement>(null),
+    scores = useRef<number[]>([])
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current)
+      running(false)
+      audio.stop()
+    },
+    [],
+  )
+  function begin() {
+    start.current = performance.now()
+    scores.current = []
+    L(true)
+    H([])
+    running(true)
+    if (sound)
+      try {
+        audio.metronome()
+      } catch {}
+    function tick(now: number) {
+      const elapsed = Math.max(0, now - start.current),
+        i = Math.floor(elapsed / 1100)
+      if (cursor.current) cursor.current.style.left = (elapsed % 1100) / 11 + '%'
+      if (i > scores.current.length) {
+        scores.current.push(0)
+        H([...scores.current])
+      }
+      if (i >= 8) {
+        L(false)
+        running(false)
+        finish(E.sum(scores.current))
+        return
+      }
+      frame.current = requestAnimationFrame(tick)
+    }
+    frame.current = requestAnimationFrame(tick)
+  }
+  function tap() {
+    const t = performance.now() - start.current
+    if (Math.floor(t / 1100) !== scores.current.length || t >= 8800) return
+    scores.current.push(Math.max(0, 100 - Math.round(Math.abs((t % 1100) - 550) / 2.4)))
+    H([...scores.current])
+  }
+  return (
+    <div className="panel rhythm">
+      <Headphones />
+      <h2>Dans le tempo</h2>
+      <p>
+        Appuie quand le curseur passe au centre. Huit passages à jouer, avec un seul essai par passage. La
+        première partie du jour rapporte jusqu’à 8 000 € et 20 % de portée sur ta prochaine sortie.
+      </p>
+      <div className="lane">
+        <div ref={cursor} />
+      </div>
+      <div className="taps">
+        {Array.from({ length: 8 }, (_, i) => (
+          <span key={i}>{hits[i] ?? '·'}</span>
+        ))}
+      </div>
+      <button className="primary" onClick={live ? tap : begin}>
+        {live ? 'Taper !' : played ? 'Entraînement libre' : 'Lancer le défi'}
+      </button>
+      <h3>{E.sum(hits)} / 800</h3>
+    </div>
+  )
+}
+function App() {
+  const [g, G] = useState<Game>(load),
+    current = useRef(g)
+  const [page, P] = useState('Accueil'),
+    [menu, M] = useState(false),
+    [modal, D] = useState(''),
+    [selected, S] = useState(''),
+    [offer, O] = useState<Artist | null>(null)
+  const [msg, T] = useState(''),
+    [error, Err] = useState(''),
+    [sound, U] = useState(() => read('bh.sound', true)),
+    timer = useRef(0)
+  const [slots, Slots] = useState<any[]>(() => read('bh.slots', [])),
+    [legacy] = useState<any[]>(() => read('musicGameSaves', []))
+  const [needle, Q] = useState(''),
+    [market, C] = useState(''),
+    [genre, J] = useState(''),
+    [liked, L] = useState(false),
+    [sort, Sort] = useState('Sélection'),
+    [limit, Limit] = useState(12),
+    [offset, F] = useState(0)
+  const [title, Title] = useState(''),
+    [feat, Feat] = useState(''),
+    [album, Album] = useState(false),
+    [promo, Promo] = useState(0),
+    [pattern, B] = useState<Beat | null>(null)
+  const [venue, V] = useState(0),
+    [route, R] = useState<string[]>([]),
+    [playing, A] = useState<{ id: string; name: string; a: Artist; beat: Beat } | null>(null)
+  const [last, Last] = useState<Track | null>(null),
+    [newName, N] = useState('')
+  const available = g.team.filter((a) => active(g, a))
+  const a = g.team.find((t) => t.id === selected) || available[0] || g.team[0]
+  const beat = pattern || (a ? beatFor(a.name, a.genre) : beatFor('intro', 'Pop'))
+  const free = artists.filter((t) => !g.team.some((b) => b.name === t.name))
+  const options = free.filter(
+    (t) =>
+      (!market || t.country === market) &&
+      (!genre || genre === t.genre) &&
+      (!liked || g.likes.includes(t.id)) &&
+      uid(t.name + ' ' + t.bio + ' ' + t.country).includes(uid(needle)),
+  )
+  if (sort === 'Potentiel') options.sort((a, b) => b.potential - a.potential)
+  if (sort === 'Prime') options.sort((a, b) => a.requestedAdvance - b.requestedAdvance)
+  const photos = free.filter((t) => t.portrait != null || !!t.avatar)
+  const pool = photos.length >= 4 ? photos : free
+  const picks = Array.from(
+    { length: Math.min(pool.length, 4) },
+    (_, i) => pool[(i + offset + 4 * (g.day - 1)) % pool.length],
+  )
+  const ranking = E.rankings(g)
+  const mission = goals.findIndex((_, i) => !g.goals.includes('m' + i)),
+    goal = goals[mission]
+  const ready = (i: number) => goals[i][2](g) >= goals[i][1]
+  const trackArtist = (t: Track) => g.team.find((x) => x.id === t.artist)
+  const saved = useRef<HTMLInputElement>(null)
+  const status = (text: string, ok = true) => {
+    T(text)
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => T(''), 3300)
+    if (sound)
+      try {
+        audio.chime(ok)
+      } catch {}
+  }
+  function commit(next: Game) {
+    current.current = next
+    G(next)
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+      Err('')
+    } catch {
+      Err('Stockage local indisponible. Exporte ta carrière dans Sauvegardes.')
+    }
+  }
+  function act(fn: (s: Game) => string) {
+    const next = structuredClone(current.current)
+    try {
+      const text = fn(next)
+      addLog(next, text)
+      commit(next)
+      status(text)
+      return true
+    } catch (e) {
+      status((e as Error).message, false)
+      return false
+    }
+  }
+  function stop() {
+    audio.stop()
+    A(null)
+    document.documentElement.style.removeProperty('--step')
+    document.querySelectorAll('.lit').forEach((el) => el.classList.remove('lit'))
+  }
+  useEffect(() => {
+    const hidden = () => {
+      if (document.hidden) stop()
+    }
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      audio.stop()
+      document.removeEventListener('visibilitychange', hidden)
+    }
+  }, [])
+  function listen(artist: Artist, track?: Track, studio = false) {
+    const id = studio ? 'studio' : track?.id || artist.id
+    if (playing?.id === id) return stop()
+    const b = studio ? beat : track?.beat || beatFor(artist.name, artist.genre)
+    try {
+      audio.play(b, (n) => {
+        document.documentElement.style.setProperty('--step', (n + 1) * 6.25 + '%')
+        document.querySelectorAll('.lit').forEach((el) => el.classList.remove('lit'))
+        if (studio)
+          document.querySelectorAll('[data-tick="' + n + '"]').forEach((el) => el.classList.add('lit'))
+      })
+      A({ a: artist, beat: b, id, name: studio ? 'Session studio' : track?.name || 'Démo instrumentale' })
+    } catch {
+      status('Lecture audio indisponible sur ce navigateur.', false)
+    }
+  }
+  function setBeat(b: Beat) {
+    B(b)
+    if (playing?.id === 'studio') {
+      audio.updateBeat(b)
+      A({ ...playing, beat: b })
+    }
+  }
+  function select(id: string) {
+    S(id)
+    B(null)
+    Feat('')
+    if (playing?.id === 'studio') stop()
+  }
+  function go(name: string, id?: string) {
+    if (id) select(id)
+    if (name !== 'Studio' && playing?.id === 'studio') stop()
+    if (name === 'Défi rythme') stop()
+    if (name !== page) T('')
+    P(name)
+    M(false)
+    D('')
+    O(null)
+    window.scrollTo(0, 0)
+  }
+  function explore() {
+    C('')
+    J('')
+    Q('')
+    L(false)
+    Limit(12)
+    Sort('Sélection')
+    go('Explorer')
+  }
+  function sheet(t: Artist) {
+    O(t)
+    D('offer')
+  }
+  function like(id: string) {
+    const s = current.current
+    commit({ ...s, likes: s.likes.includes(id) ? s.likes.filter((x) => x !== id) : [...s.likes, id] })
+  }
+  function claim(i: number) {
+    act((s) => {
+      const id = 'm' + i
+      if (s.goals.includes(id) || goals[i][2](s) < goals[i][1]) throw Error('Mission indisponible.')
+      s.goals.push(id)
+      s.cash += goals[i][3]
+      return 'Mission accomplie · +' + money(goals[i][3])
+    })
+  }
+  function loadSave(data: any) {
+    try {
+      const next = E.restore(data)
+      if (
+        !confirm(
+          'Remplacer la carrière active par « ' + next.label + ' » ? Pense à exporter la partie en cours.',
+        )
+      )
+        return
+      stop()
+      select('')
+      Title('')
+      Promo(0)
+      Album(false)
+      F(0)
+      R([])
+      commit(next)
+      go('Accueil')
+      status('Carrière chargée.')
+    } catch {
+      status('Partie illisible ou incompatible.', false)
+    }
+  }
+  function updateSlots(next: any[]) {
+    try {
+      localStorage.setItem('bh.slots', JSON.stringify(next))
+      Slots(next)
+      status('Sauvegardes à jour.')
+    } catch {
+      status('Espace insuffisant. Exporte un fichier.', false)
+    }
+  }
+  function download() {
+    const link = document.createElement('a')
+    link.download = 'Beat-Hunter-J' + g.day + '.json'
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(g)], { type: 'application/json' }))
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 3000)
+  }
+  function card(t: Artist, member = false) {
+    const open = () => (member ? go('Artistes', t.id) : sheet(t))
+    return (
+      <article className="talent" key={t.id}>
+        <div className="photo">
+          <button className="photoLink" aria-label={'Voir ' + t.name} onClick={open}>
+            <Portrait a={t} />
+          </button>
+          <div className="rating">
+            <Star size={13} fill="currentColor" />
+            {t.potential}
+          </div>
+          {!member && (
+            <button
+              className="heart"
+              aria-label={'Favori ' + t.name}
+              aria-pressed={g.likes.includes(t.id)}
+              onClick={() => like(t.id)}
+            >
+              <Heart size={17} fill={g.likes.includes(t.id) ? 'currentColor' : 'none'} />
+            </button>
+          )}
+          <button className="listen" aria-label={'Écouter ' + t.name} onClick={() => listen(t)}>
+            {playing?.id === t.id ? <Equalizer /> : <Play fill="currentColor" />}
+          </button>
+          <div className="photo-name">
+            <h3>{t.name}</h3>
+            <span>
+              {flag(t.country)} {t.country} <i /> {t.genre}
+            </span>
           </div>
         </div>
+        <button className="card-bottom" onClick={open}>
+          <span>
+            {member ? 'Énergie' : 'Prime demandée'}
+            <b>{member ? t.energy + ' %' : money(t.requestedAdvance)}</b>
+          </span>
+          <span>
+            {member ? 'Gérer' : 'Négocier'}
+            <ArrowUpRight />
+          </span>
+        </button>
+      </article>
+    )
+  }
+  const tabs = (
+    <nav>
+      {pages.map(([name, Icon], i) => (
+        <React.Fragment key={name}>
+          {[0, 5, 10].includes(i) && (
+            <small>{i === 0 ? 'Mon label' : i === 5 ? 'Progression' : 'Système'}</small>
+          )}
+          <button
+            aria-current={page === name ? 'page' : undefined}
+            onClick={() => (name === 'Explorer' ? explore() : go(name))}
+          >
+            <Icon />
+            {name}
+            {name === 'Missions' && goals.some((_, k) => ready(k) && !g.goals.includes('m' + k)) && <i />}
+          </button>
+        </React.Fragment>
+      ))}
+    </nav>
+  )
+  const rankings = (
+    <section className="panel">
+      <div className="row">
+        <h3>Top labels</h3>
+        <Trophy />
+      </div>
+      {ranking.map((r, i) => (
+        <div className={'rank ' + (r.mine ? 'mine' : '')} key={r.name + i}>
+          <b>0{i + 1}</b>
+          <strong>
+            {r.name}
+            {r.mine ? ' · Toi' : ''}
+          </strong>
+          <span>{fmt(r.score)} fans</span>
+        </div>
+      ))}
+    </section>
+  )
+  const log = (
+    <section className="panel">
+      <div className="row">
+        <h3>Journal du label</h3>
+        <Radio />
+      </div>
+      {g.log.length ? (
+        g.log.slice(0, page === 'Accueil' ? 6 : 40).map((text, i) => (
+          <p className="log" key={i}>
+            {text}
+          </p>
+        ))
+      ) : (
+        <p className="advice">
+          Ton label vient d’ouvrir. Écoute les démos, puis négocie une première signature.
+        </p>
       )}
-
-      {showSubscriptionPage && (
-        <SubscriptionPage onClose={closeSubscriptionPage} onSubscribe={subscribePremium} price={3.99} />
-      )}
-
-      <main className="flex-1 relative flex flex-col h-full overflow-hidden">
-        <div className="min-h-16 px-3 md:px-8 py-3 border-b border-white/10 flex flex-wrap items-center justify-between glass z-10 shrink-0 gap-3">
-          <div className="flex items-center gap-2 md:gap-6 flex-1 min-w-0">
-            {/* Mobile menu button */}
-            <button onClick={() => setShowSidebarMobile(true)} className="md:hidden p-3 bg-white/5 rounded-lg hover:bg-white/10 active:scale-95 transition-all touch-manipulation">
-              <Menu className="w-5 h-5 text-white" />
-            </button>
-            <div className="flex flex-col min-w-0">
-              <span className="text-[10px] md:text-xs font-black text-violet-500 uppercase tracking-widest truncate">{gameState.labelName}</span>
-              <div className="flex items-center gap-2">
-                 <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-                 <span className="text-[10px] md:text-xs font-bold text-slate-300 uppercase">Connecté</span>
+    </section>
+  )
+  const activeSelect = available.length > 0 && (
+    <select aria-label="Artiste actif" value={a?.id} onChange={(e) => select(e.target.value)}>
+      {g.team.map((t) => (
+        <option key={t.id} value={t.id}>
+          {t.name} · {active(g, t) ? t.energy + ' % énergie' : 'Contrat terminé'}
+        </option>
+      ))}
+    </select>
+  )
+  const empty = (
+    <section className="panel blank">
+      <MicVocal />
+      <h2>{g.team.length ? 'Contrat terminé' : 'À toi de jouer'}</h2>
+      <p>
+        {g.team.length
+          ? 'Choisis un artiste sous contrat ou renouvelle son engagement.'
+          : 'Signe ton premier talent pour accéder à cette partie du label.'}
+      </p>
+      <button className="primary" onClick={() => (g.team.length ? go('Artistes') : explore())}>
+        {g.team.length ? 'Mes artistes' : 'Explorer les talents'} <ArrowRight />
+      </button>
+    </section>
+  )
+  const tracks = (
+    <section className="panel">
+      <div className="row">
+        <h3>Catalogue</h3>
+        <small>{g.tracks.length} sorties</small>
+      </div>
+      {!g.tracks.length && <p>Les titres publiés seront disponibles ici.</p>}
+      {g.tracks.map((t) => {
+        const artist = trackArtist(t)
+        return (
+          artist && (
+            <div className="track" key={t.id}>
+              <button className="round" aria-label={'Écouter ' + t.name} onClick={() => listen(artist, t)}>
+                {playing?.id === t.id ? <Pause /> : <Play />}
+              </button>
+              <div>
+                <b>{t.name}</b>
+                <p>
+                  {artist.name}
+                  {t.feat ? ' feat. ' + g.team.find((z) => z.id === t.feat)?.name : ''} ·{' '}
+                  {t.album ? 'Album' : 'Single'}
+                </p>
+              </div>
+              <div>
+                <b>{short(t.streams)} écoutes</b>
+                <p>{money(t.income)}</p>
               </div>
             </div>
-            {selectedCountry && (
-                <div className="hidden sm:block text-sm bg-white/5 px-3 md:px-4 py-1.5 rounded-full border border-white/5 uppercase font-bold text-[10px] text-slate-300">
-                    <span className="text-slate-500 mr-2">Localisation :</span> {selectedCountry}
-                </div>
-            )}
-          </div>
-          <div className="flex items-center gap-2 md:gap-4 flex-wrap">
-             <div className="px-3 py-1 bg-violet-600 rounded-lg text-[10px] font-black uppercase">Jour {gameState.day}</div>
-             <div className="text-[10px] font-bold text-emerald-400 bg-emerald-400/10 px-3 py-1 rounded-lg">Budget: {gameState.budget.toLocaleString()}€</div>
-             <div className="hidden sm:flex gap-2">
-               <button
-                 onClick={() => setShowEventManager(true)}
-                 className="p-2.5 md:p-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-lg transition-colors touch-manipulation min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center"
-                 title="Événements & Achievements"
-               >
-                 <Calendar className="w-5 h-5 md:w-4 md:h-4" />
-               </button>
-               <button
-                 onClick={() => setShowEquipmentShop(true)}
-                 className="p-2.5 md:p-2 bg-green-600 hover:bg-green-700 active:bg-green-800 rounded-lg transition-colors touch-manipulation min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center"
-                 title="Boutique d'Équipement"
-               >
-                 <ShoppingBag className="w-5 h-5 md:w-4 md:h-4" />
-               </button>
-               {gameState.signedArtists.length > 0 && (
-                 <button
-                   onClick={() => {
-                     setSelectedArtistForSkills(gameState.signedArtists[0]);
-                     setShowSkillTree(true);
-                   }}
-                   className="p-2.5 md:p-2 bg-yellow-600 hover:bg-yellow-700 active:bg-yellow-800 rounded-lg transition-colors touch-manipulation min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center"
-                   title="Arbre de Compétences"
-                 >
-                   <Zap className="w-5 h-5 md:w-4 md:h-4" />
-                 </button>
-               )}
-               {/* Nouveaux boutons pour les systèmes avancés */}
-               {gameState.signedArtists.length > 0 && (
-                 <button
-                   onClick={() => {
-                     setSelectedArtistForGame(gameState.signedArtists[0]);
-                     setShowMiniGame(true);
-                   }}
-                   className="p-2.5 md:p-2 bg-purple-600 hover:bg-purple-700 active:bg-purple-800 rounded-lg transition-colors touch-manipulation min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center"
-                   title="Mini-Jeux"
-                 >
-                   <Gamepad2 className="w-5 h-5 md:w-4 md:h-4" />
-                 </button>
-               )}
-               <button
-                 onClick={() => setShowRivalrySystem(true)}
-                 className="p-2 bg-red-600 hover:bg-red-700 rounded-lg transition-colors"
-                 title="Système de Rivalité"
-               >
-                 <Crown className="w-4 h-4" />
-               </button>
-               <button
-                 onClick={() => setShowQuestSystem(true)}
-                 className="p-2 bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors"
-                 title="Système de Quêtes"
-               >
-                 <Scroll className="w-4 h-4" />
-               </button>
-               <button
-                 onClick={() => setShowWeatherSystem(true)}
-                 className="p-2 bg-cyan-600 hover:bg-cyan-700 rounded-lg transition-colors"
-                 title="Météo"
-               >
-                 <Cloud className="w-4 h-4" />
-               </button>
-               <button
-                 onClick={() => setShowSaveLoadSystem(true)}
-                 className="p-2 bg-gray-600 hover:bg-gray-700 rounded-lg transition-colors"
-                 title="Sauvegarde/Chargement"
-               >
-                 <Save className="w-4 h-4" />
-               </button>
-               <button
-                 onClick={() => setShowStatisticsSystem(true)}
-                 className="p-2 bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors"
-                 title="Statistiques"
-               >
-                 <BarChart3 className="w-4 h-4" />
-               </button>
-               <button
-                 onClick={() => setShowCareerMode(true)}
-                 className="p-2 bg-pink-600 hover:bg-pink-700 rounded-lg transition-colors"
-                 title="Mode Carrière"
-               >
-                 <Trophy className="w-4 h-4" />
-               </button>
-             </div>
-          </div>
-        </div>
+          )
+        )
+      })}
+    </section>
+  )
 
-        <NewsTicker news={gameState.news} />
-
-        <div className="flex-1 relative overflow-hidden">
-          {managedArtistId && currentManagedArtist ? (
-              <ArtistManager 
-                artist={currentManagedArtist} 
-                gameState={gameState}
-                onBack={() => setManagedArtistId(null)} 
-                onUpdateState={handleUpdateState}
-              />
-          ) : scoutingResults.length === 0 && !isScouting ? (
-            <div className="h-full overflow-y-auto">
-               <WorldMap onCountryClick={handleCountryClick} selectedCountry={selectedCountry} />
+  const rank = ranking.findIndex((r) => r.mine) + 1
+  const cost = E.cost(g, album, promo)
+  const venueQuote = a && E.quote(g, a, venue)
+  const deal = E.opportunity(g)
+  const [tapping, tappingNow] = useState(false)
+  const advance = () => {
+    if (act(E.next)) {
+      const state = current.current
+      if (state.team.find((t) => t.id === feat && t.until < state.day)) Feat('')
+      if (E.opportunity(state)) D('deal')
+    }
+  }
+  const day = (
+    <button
+      className="next"
+      disabled={tapping}
+      aria-label="Jour suivant"
+      title="Jour suivant"
+      onClick={advance}
+    >
+      <FastForward fill="currentColor" />
+      <span>Jour suivant</span>
+    </button>
+  )
+  const heroText = [
+    ['Signe ta', 'première pépite'],
+    ['Lance ton', 'premier titre'],
+    ['Monte sur', 'scène'],
+    ['Fédère', 'tes fans'],
+    ['Crée un', 'duo inédit'],
+    ['Vise le', 'million'],
+    ['Pars en', 'tournée'],
+    ['Bâtis ton', 'empire'],
+    ['Domine les', 'charts'],
+  ][mission] || ['Label', 'légendaire']
+  return (
+    <div className={'app ' + (playing ? 'has-player' : '')}>
+      {menu && <button className="shade" aria-label="Fermer le menu" onClick={() => M(false)} />}
+      <aside className={menu ? 'visible' : ''}>
+        <button className="wordmark" onClick={() => go('Accueil')}>
+          <img src="/beat.svg" alt="" />
+          BEAT<span>HUNTER</span>
+        </button>
+        {tabs}
+        <div className="side-foot">
+          <button
+            className="label"
+            onClick={() => {
+              N(g.label)
+              D('label')
+            }}
+          >
+            <span className="monogram">{g.label.slice(0, 2).toUpperCase()}</span>
+            <div>
+              <b>{g.label}</b>
+              <p>Label n° {rank}</p>
             </div>
-          ) : (
-            <div className="p-4 md:p-10 h-full overflow-y-auto">
-              <div className="max-w-6xl mx-auto space-y-6 md:space-y-10">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
-                  <h2 className="text-3xl md:text-5xl font-black tracking-tighter text-white italic uppercase">Talents détectés</h2>
-                  <button onClick={() => {setScoutingResults([]); setSelectedCountry(null);}} className="px-6 md:px-8 py-3 bg-white/5 border border-white/10 rounded-full text-[10px] font-black uppercase text-slate-300 hover:bg-white/10 active:scale-95 transition-all touch-manipulation">Quitter le scanner</button>
-                </div>
-
-                {isScouting ? (
-                  <div className="h-[50vh] flex flex-col items-center justify-center gap-8">
-                    <Loader2 className="w-12 md:w-16 h-12 md:h-16 text-violet-500 animate-spin" />
-                    <p className="text-lg md:text-xl font-black uppercase tracking-[0.2em] md:tracking-[0.3em] animate-pulse text-center">Scan des fréquences...</p>
+            <PenLine size={16} />
+          </button>
+          <div className="credit">Créé par Roseval Design</div>
+        </div>
+      </aside>
+      <div className="main">
+        <header>
+          <div className="top">
+            <button className="round menu" aria-label="Menu" onClick={() => M(!menu)}>
+              <Menu />
+            </button>
+            <button
+              className="head-name"
+              onClick={() => {
+                N(g.label)
+                D('label')
+              }}
+            >
+              {g.label}
+              <PenLine size={15} />
+            </button>
+            <div className="counters">
+              {[
+                [Wallet, 'Budget', money(g.cash)],
+                [UsersRound, 'Fans', short(fans(g))],
+                [Star, 'Réputation', fmt(g.rep)],
+              ].map(([Icon, k, v]: any) => (
+                <button key={k} title={k} onClick={() => go('Statistiques')}>
+                  <Icon />
+                  <div>
+                    <small>{k}</small>
+                    <b>{v}</b>
+                    {k === 'Budget' && <b className="compact">{short(g.cash)} €</b>}
                   </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-8 pb-12 md:pb-20">
-                    {scoutingResults.map(talent => (
-                      <TalentCard key={talent.id} talent={talent as Talent} onNegotiate={(t) => setActiveNegotiation(t)} />
+                </button>
+              ))}
+            </div>
+            <button
+              className="round mute"
+              aria-label="Effets sonores"
+              title="Effets sonores"
+              aria-pressed={sound}
+              onClick={() => {
+                U(!sound)
+                try {
+                  localStorage.setItem('bh.sound', JSON.stringify(!sound))
+                } catch {}
+                if (!sound)
+                  try {
+                    audio.chime()
+                  } catch {}
+                else if (tapping) audio.stop()
+              }}
+            >
+              {sound ? <Volume2 /> : <VolumeX />}
+            </button>
+            <button className="round" aria-label="Comment jouer" onClick={() => D('help')}>
+              <Info />
+            </button>
+          </div>
+        </header>
+        <main>
+          {error && <p role="alert">{error}</p>}
+          <div className="pagetop">
+            <h1>{page === 'Accueil' ? 'Tableau de bord' : page}</h1>
+            <div className="day">
+              <CalendarDays />
+              Jour {String(g.day).padStart(2, '0')}
+              {day}
+            </div>
+          </div>
+          <div className="view" key={page}>
+            {page === 'Accueil' && (
+              <>
+                <section className="hero">
+                  <div className="hero-light" />
+                  <div className="hero-body">
+                    <button className="mission-tag" onClick={() => go('Missions')}>
+                      <Target />{' '}
+                      {goal
+                        ? 'Mission ' + String(mission + 1).padStart(2, '0') + ' / 09'
+                        : 'Carrière accomplie'}
+                    </button>
+                    <h2>
+                      {heroText[0]}
+                      <br />
+                      <em>{heroText[1]}</em>
+                    </h2>
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        !goal
+                          ? go('Classement')
+                          : ready(mission)
+                            ? claim(mission)
+                            : goal[4] === 'Explorer'
+                              ? explore()
+                              : go(goal[4])
+                      }
+                    >
+                      {!goal
+                        ? 'Voir le classement'
+                        : ready(mission)
+                          ? 'Réclamer ' + money(goal[3])
+                          : [
+                              'Explorer les talents',
+                              'Entrer en studio',
+                              'Planifier une tournée',
+                              'Gérer mes artistes',
+                              'Créer un duo',
+                              'Produire un titre',
+                              'Réserver des dates',
+                              'Entrer en studio',
+                              'Voir le classement',
+                            ][mission]}
+                      <ArrowRight />
+                    </button>
+                  </div>
+                  <div className="hero-genre">
+                    <Equalizer />
+                    <span>En tendance · </span>
+                    {E.trend(g)}
+                  </div>
+                </section>
+                {deal && (
+                  <button className="opportunity" onClick={() => D('deal')}>
+                    <Radio /> {deal.title} <ArrowRight />
+                  </button>
+                )}
+                <div className="section-title">
+                  <h2>Talents du jour</h2>
+                  <div className="controls">
+                    <button
+                      aria-label="Précédents"
+                      className="round"
+                      onClick={() => F((offset + pool.length - 4 + pool.length * 4) % pool.length)}
+                    >
+                      <ChevronLeft />
+                    </button>
+                    <button
+                      aria-label="Suivants"
+                      className="round"
+                      onClick={() => F((offset + 4) % pool.length)}
+                    >
+                      <ChevronRight />
+                    </button>
+                    <button className="link" onClick={explore}>
+                      Tout voir <ArrowRight />
+                    </button>
+                  </div>
+                </div>
+                <div className="cards picks" key={offset + 'day' + g.day}>
+                  {picks.map((t) => card(t))}
+                </div>
+                <div className="split">
+                  {rankings}
+                  {log}
+                </div>
+              </>
+            )}
+            {page === 'Explorer' && (
+              <>
+                <div className="filters">
+                  <label>
+                    <Search />
+                    <input
+                      placeholder="Chercher un talent, un style…"
+                      value={needle}
+                      onChange={(e) => Q(e.target.value)}
+                    />
+                  </label>
+                  <select aria-label="Pays" value={market} onChange={(e) => C(e.target.value)}>
+                    <option value="">Tous les pays</option>
+                    {markets.map((c) => (
+                      <option key={c} value={c}>
+                        {flag(c)} {c}
+                      </option>
+                    ))}
+                  </select>
+                  <select aria-label="Style" value={genre} onChange={(e) => J(e.target.value)}>
+                    <option value="">Tous les styles</option>
+                    {genres.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                  <select aria-label="Trier" value={sort} onChange={(e) => Sort(e.target.value)}>
+                    <option>Sélection</option>
+                    <option>Potentiel</option>
+                    <option>Prime</option>
+                  </select>
+                  <button className="secondary" aria-pressed={liked} onClick={() => L(!liked)}>
+                    <Heart />
+                    Favoris
+                  </button>
+                </div>
+                <div className="row">
+                  <p>{options.length} talents disponibles</p>
+                  <button className="link" onClick={explore}>
+                    Réinitialiser
+                  </button>
+                </div>
+                <div className="cards">{options.slice(0, limit).map((t) => card(t))}</div>
+                {options.length > limit && (
+                  <button className="secondary center" onClick={() => Limit(limit + 12)}>
+                    Voir plus <Plus />
+                  </button>
+                )}
+                {!options.length && (
+                  <p className="advice">
+                    {liked
+                      ? 'Marque les talents qui te plaisent avec le cœur.'
+                      : 'Essaie une autre recherche.'}
+                  </p>
+                )}
+              </>
+            )}
+            {page === 'Artistes' &&
+              (a ? (
+                <>
+                  <div className="artist-tabs">
+                    {g.team.map((t) => (
+                      <button key={t.id} aria-pressed={a.id === t.id} onClick={() => select(t.id)}>
+                        {t.name}
+                      </button>
                     ))}
                   </div>
+                  <div className="split">
+                    <section className="panel artist">
+                      <div className="bio">
+                        <Portrait a={a} />
+                        <div>
+                          <small>
+                            {flag(a.country)} {a.country} · {a.genre}
+                          </small>
+                          <h2>{a.name}</h2>
+                          <p>{a.bio}</p>
+                        </div>
+                      </div>
+                      <div className="stats">
+                        <div>
+                          <small>Fans</small>
+                          <b>{fmt(a.fans)}</b>
+                        </div>
+                        <div>
+                          <small>Niveau</small>
+                          <b>{a.level}</b>
+                        </div>
+                        <div>
+                          <small>Concerts</small>
+                          <b>{a.shows}</b>
+                        </div>
+                      </div>
+                      <div className="row">
+                        <b>Énergie</b>
+                        {a.energy} %
+                      </div>
+                      <Meter v={a.energy} />
+                      <p className="advice">
+                        Contrat jusqu’au jour {a.until} · {a.currentContract.royalty} % de royalties.
+                        <br />
+                        {a.energy < 30
+                          ? 'Laisse cet artiste récupérer en passant au lendemain.'
+                          : a.genre === E.trend(g)
+                            ? 'Son style est en tendance. Profite du bonus en studio.'
+                            : a.fans < 5000
+                              ? 'Essaie une date en club pour développer son public.'
+                              : 'Un duo permet de toucher les fans des deux artistes.'}
+                      </p>
+                      <div className="actions">
+                        {active(g, a) ? (
+                          <>
+                            <button className="primary" onClick={() => go('Studio')}>
+                              Studio <AudioLines />
+                            </button>
+                            <button className="secondary" onClick={() => go('Tournées')}>
+                              Tournées <Ticket />
+                            </button>
+                          </>
+                        ) : (
+                          <button className="primary" onClick={() => sheet(a)}>
+                            Renouveler
+                          </button>
+                        )}
+                      </div>
+                    </section>
+                    <section className="panel">
+                      <h3>Entraînement</h3>
+                      <p>15 d’énergie par séance. Chaque palier augmente les performances de l’artiste.</p>
+                      {skills.map((s, i) => {
+                        const level = E.skill(a, i),
+                          price = E.trainingPrice(a, i)
+                        return (
+                          <div key={s} className="training">
+                            <div>
+                              <b>
+                                {skillLabels[i]} · Niv. {level}
+                              </b>
+                              <Meter
+                                v={level === 10 ? 100 : a.skills.find((k) => k.type === s)?.experience || 0}
+                              />
+                            </div>
+                            <button
+                              disabled={!active(g, a) || g.cash < price || a.energy < 15 || level >= 10}
+                              className="secondary"
+                              onClick={() => act((state) => E.train(state, a.id, i))}
+                            >
+                              {level >= 10 ? 'Max' : money(price)}
+                              <Plus />
+                            </button>
+                          </div>
+                        )
+                      })}
+                    </section>
+                  </div>
+                  {tracks}
+                </>
+              ) : (
+                empty
+              ))}
+            {page === 'Studio' && (
+              <>
+                {activeSelect}
+                {a && active(g, a) ? (
+                  <div className="studioLayout">
+                    <section className="panel sequencer">
+                      <div className="row">
+                        <h3>Beatmaker</h3>
+                        <button
+                          className="round"
+                          title="Réinitialiser la boucle"
+                          onClick={() => setBeat(beatFor(a.name, a.genre))}
+                        >
+                          <RotateCcw />
+                        </button>
+                      </div>
+                      <p>Active les cases pour composer une boucle de 16 pas.</p>
+                      <div className="row transport">
+                        <button className="primary" onClick={() => listen(a, undefined, true)}>
+                          {playing?.id === 'studio' ? (
+                            <>
+                              <Pause />
+                              Pause
+                            </>
+                          ) : (
+                            <>
+                              <Play />
+                              Écouter
+                            </>
+                          )}
+                        </button>
+                        <input
+                          aria-label="Tempo"
+                          type="range"
+                          min="65"
+                          max="180"
+                          value={beat.bpm}
+                          onChange={(e) => setBeat({ ...beat, bpm: +e.target.value })}
+                        />
+                        <b>{beat.bpm} BPM</b>
+                      </div>
+                      {beat.rows.map((row, i) => (
+                        <div className="seq-row" key={i}>
+                          <small>{audio.lanes[i]}</small>
+                          <div className="pads">
+                            {row.map((v, k) => (
+                              <button
+                                key={k}
+                                data-tick={k}
+                                aria-label={audio.lanes[i] + ' ' + (k + 1)}
+                                aria-pressed={v}
+                                onClick={() => {
+                                  const b = structuredClone(beat)
+                                  b.rows[i][k] = !v
+                                  setBeat(b)
+                                }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                      <p className="advice">
+                        {a.genre === E.trend(g) ? 'Style en tendance · +9 de qualité. ' : ''}
+                        {g.promo > 0 ? 'Bonus rythme · +' + g.promo + ' % de portée. ' : ''}Entre 12 et 48
+                        cases actives, gagne 5 points de qualité. Total actuel :{' '}
+                        {beat.rows.flat().filter(Boolean).length}.
+                      </p>
+                    </section>
+                    <section className="panel">
+                      <h3>Nouvelle sortie</h3>
+                      <label>
+                        Titre
+                        <input
+                          maxLength={48}
+                          value={title}
+                          onChange={(e) => Title(e.target.value)}
+                          placeholder="Nom du morceau"
+                        />
+                      </label>
+                      <div className="switch">
+                        <button aria-pressed={!album} onClick={() => Album(false)}>
+                          Single
+                        </button>
+                        <button aria-pressed={album} onClick={() => Album(true)}>
+                          Album
+                        </button>
+                      </div>
+                      <label>
+                        Collaboration
+                        <select value={feat} onChange={(e) => Feat(e.target.value)}>
+                          <option value="">Solo</option>
+                          {available
+                            .filter((t) => t.id !== a.id)
+                            .map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name} · {t.energy} %
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <label>
+                        Promotion
+                        <select value={promo} onChange={(e) => Promo(+e.target.value)}>
+                          <option value="0">Organique · Gratuit</option>
+                          <option value="15000">Réseaux · 15 000 €</option>
+                          <option value="40000">Campagne nationale · 40 000 €</option>
+                        </select>
+                      </label>
+                      <p>
+                        Énergie requise · {album ? 60 : 30} % {feat ? ' + 20 % pour le duo' : ''}
+                      </p>
+                      <button
+                        className="primary full"
+                        disabled={!title.trim() || g.cash < cost || a.energy < (album ? 60 : 30)}
+                        onClick={() => {
+                          if (act((s) => E.publish(s, a.id, title, beat, album, promo, feat))) {
+                            stop()
+                            Last(current.current.tracks[0])
+                            D('release')
+                            Title('')
+                            Feat('')
+                            Promo(0)
+                          }
+                        }}
+                      >
+                        {g.cash < cost
+                          ? 'Budget insuffisant'
+                          : a.energy < (album ? 60 : 30)
+                            ? 'Énergie insuffisante'
+                            : 'Publier · ' + money(cost)}
+                      </button>
+                    </section>
+                  </div>
+                ) : (
+                  empty
                 )}
+                {g.tracks.length > 0 && tracks}
+              </>
+            )}
+            {page === 'Tournées' && (
+              <>
+                {activeSelect}
+                {a && active(g, a) ? (
+                  <div className="split">
+                    <section className="panel">
+                      <h3>Réserver une tournée</h3>
+                      <p>Une ville par jour, dans l’ordre choisi. Les concerts consomment 22 d’énergie.</p>
+                      <div className="switch">
+                        {E.venues.map((v, i) => (
+                          <button key={i} aria-pressed={venue === i} onClick={() => V(i)}>
+                            {v.name}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="dest">
+                        {E.cities.map((city) => (
+                          <button
+                            key={city}
+                            aria-pressed={route.includes(city)}
+                            onClick={() =>
+                              R(route.includes(city) ? route.filter((x) => x !== city) : [...route, city])
+                            }
+                          >
+                            {route.includes(city) ? route.indexOf(city) + 1 + ' · ' : ''}
+                            {city}
+                          </button>
+                        ))}
+                      </div>
+                      <p>
+                        {venueQuote.crowd} / {venueQuote.cap} places par date · {money(venueQuote.fee)} de
+                        frais par ville.
+                      </p>
+                      <div className="row">
+                        <b>Recettes prévues</b>
+                        <b>{money(venueQuote.income * route.length)}</b>
+                      </div>
+                      <button
+                        className="primary full"
+                        disabled={!route.length || venueQuote.fee * route.length > g.cash}
+                        onClick={() => {
+                          if (act((s) => E.book(s, a.id, route, venue))) R([])
+                        }}
+                      >
+                        Réserver · {money(venueQuote.fee * route.length)}
+                      </button>
+                    </section>
+                    <section className="panel">
+                      <h3>Agenda</h3>
+                      {g.bookings.length ? (
+                        [...g.bookings]
+                          .sort((a, b) => a.day - b.day)
+                          .map((b) => (
+                            <div className="rank" key={b.artist + b.day}>
+                              <b>J{b.day}</b>
+                              <strong>{b.city}</strong>
+                              <span>{g.team.find((t) => t.id === b.artist)?.name}</span>
+                            </div>
+                          ))
+                      ) : (
+                        <p>Aucun concert prévu. Choisis une salle et une ou plusieurs villes.</p>
+                      )}
+                      <p className="advice">
+                        Passe au jour suivant pour jouer les dates et encaisser la billetterie. Un artiste
+                        sous 45 % d’énergie à l’ouverture du concert rapporte 25 % de moins.
+                      </p>
+                    </section>
+                  </div>
+                ) : (
+                  empty
+                )}
+              </>
+            )}
+            {page === 'Matériel' && (
+              <div className="store">
+                {E.gear.map((item, i) => {
+                  const Icon = [MicVocal, SlidersHorizontal, Zap, Headphones, Radio, Music2][i],
+                    owned = g.gear.includes(item.id)
+                  return (
+                    <section className="panel item" key={item.id}>
+                      <Icon />
+                      <h3>{item.name}</h3>
+                      <p>{item.desc}</p>
+                      <button
+                        className="secondary"
+                        disabled={owned || g.cash < item.cost}
+                        onClick={() =>
+                          act((s) => {
+                            if (s.gear.includes(item.id) || s.cash < item.cost)
+                              throw Error('Achat indisponible.')
+                            s.gear.push(item.id)
+                            s.cash -= item.cost
+                            return item.name + ' installé · −' + money(item.cost)
+                          })
+                        }
+                      >
+                        {owned ? (
+                          <>
+                            <Check />
+                            Installé
+                          </>
+                        ) : (
+                          'Acheter · ' + money(item.cost)
+                        )}
+                      </button>
+                    </section>
+                  )
+                })}
               </div>
+            )}
+            {page === 'Missions' && (
+              <div className="store">
+                {goals.map(([name, total, fn, prize, dest], i) => {
+                  const done = g.goals.includes('m' + i),
+                    v = done ? total : Math.min(total, fn(g))
+                  return (
+                    <section className="panel item" key={i}>
+                      <small>
+                        Mission 0{i + 1} · +{money(prize)}
+                      </small>
+                      <h3>{name}</h3>
+                      <div>
+                        <Meter v={v} max={total} />
+                        <p>
+                          {fmt(v)} / {fmt(total)}
+                        </p>
+                      </div>
+                      <button
+                        disabled={done}
+                        className={!done && ready(i) ? 'primary' : 'secondary'}
+                        onClick={() => (ready(i) ? claim(i) : go(dest))}
+                      >
+                        {done ? 'Terminée' : ready(i) ? 'Réclamer la prime' : dest}
+                        <ArrowRight />
+                      </button>
+                    </section>
+                  )
+                })}
+              </div>
+            )}
+            {page === 'Classement' && (
+              <div className="split">
+                {rankings}
+                <section className="panel">
+                  <h3>Battle des labels</h3>
+                  <p>
+                    Défie un rival une fois par jour. Le score de ton meilleur titre, ton artiste et ta
+                    réputation améliorent tes chances. Mise de 4 000 €, victoire à 12 000 € et 2 000 fans.
+                  </p>
+                  {a && active(g, a) ? (
+                    <>
+                      {activeSelect}
+                      {ranking
+                        .filter((r) => !r.mine)
+                        .map((r, i) => {
+                          const chance = Math.min(
+                            92,
+                            Math.round(
+                              10 +
+                                i * 8 +
+                                Math.max(
+                                  0,
+                                  ...g.tracks.filter((t) => t.artist === a.id).map((t) => t.score),
+                                ) *
+                                  0.35 +
+                                a.level +
+                                Math.min(g.rep, 100) * 0.18,
+                            ),
+                          )
+                          return (
+                            <div key={r.name} className="row battle">
+                              <b>{r.name}</b>
+                              <button
+                                disabled={
+                                  g.events.includes('battle' + g.day) || g.cash < 4000 || a.energy < 10
+                                }
+                                className="secondary"
+                                onClick={() =>
+                                  act((s) => {
+                                    if (s.events.includes('battle' + s.day) || s.cash < 4000)
+                                      throw Error('Défi indisponible.')
+                                    s.events.push('battle' + s.day)
+                                    s.cash -= 4000
+                                    const t = s.team.find((t) => t.id === a.id)!
+                                    t.energy -= 10
+                                    if (Math.random() * 100 >= chance)
+                                      return r.name + ' gagne le duel · −4 000 €'
+                                    s.cash += 12000
+                                    s.income += 12000
+                                    t.fans += 2000
+                                    s.rep += 5
+                                    return 'Battle gagnée · +2 000 fans et 12 000 €'
+                                  })
+                                }
+                              >
+                                {chance} % <Zap />
+                                10
+                              </button>
+                            </div>
+                          )
+                        })}
+                      <p>
+                        {g.events.includes('battle' + g.day)
+                          ? 'Prochain défi demain.'
+                          : 'Chances de victoire · Coût en énergie'}
+                      </p>
+                    </>
+                  ) : (
+                    <button className="link" onClick={explore}>
+                      Recruter un artiste
+                    </button>
+                  )}
+                </section>
+              </div>
+            )}
+            {page === 'Statistiques' && (
+              <>
+                <div className="panel">
+                  <h3>Évolution du budget</h3>
+                  <div className="bars">
+                    {g.history.map((v, i) => (
+                      <span
+                        title={'J' + (g.day - g.history.length + i + 1) + ' · ' + money(v)}
+                        key={i}
+                        style={{ height: Math.max(2, (v / Math.max(...g.history, 1)) * 100) + '%' }}
+                      />
+                    ))}
+                  </div>
+                  <p>
+                    Budget à l’ouverture de chaque journée · J{g.day - g.history.length + 1} à J{g.day}
+                  </p>
+                  <div className="stats">
+                    <div>
+                      <small>Recettes</small>
+                      <b>{money(g.income)}</b>
+                    </div>
+                    <div>
+                      <small>Écoutes</small>
+                      <b>{short(streams(g))}</b>
+                    </div>
+                    <div>
+                      <small>Concerts</small>
+                      <b>{shows(g)}</b>
+                    </div>
+                  </div>
+                </div>
+                <div className="split">
+                  {tracks}
+                  {log}
+                </div>
+              </>
+            )}
+            {page === 'Défi rythme' && (
+              <>
+                <Rhythm
+                  running={tappingNow}
+                  sound={sound}
+                  played={g.challenge === g.day}
+                  finish={(score) =>
+                    act((s) => {
+                      s.record = Math.max(s.record, score)
+                      if (s.challenge === s.day) return 'Entraînement · ' + score + ' points'
+                      s.challenge = s.day
+                      s.cash += score * 10
+                      s.income += score * 10
+                      s.promo = Math.max(s.promo, Math.round(score / 40))
+                      return 'Défi · +' + money(score * 10) + ' et bonus de portée de ' + s.promo + ' %'
+                    })
+                  }
+                />
+                <p className="center">Record · {g.record} / 800</p>
+              </>
+            )}
+            {page === 'Sauvegardes' && (
+              <div className="split">
+                <section className="panel">
+                  <h3>{g.label}</h3>
+                  <p>
+                    La partie est enregistrée automatiquement dans ce navigateur. Exporte un fichier pour
+                    changer d’appareil ou garder une copie.
+                  </p>
+                  <div className="actions">
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        updateSlots([{ name: g.label, gameState: g, id: crypto.randomUUID() }, ...slots])
+                      }
+                    >
+                      <Save />
+                      Créer une copie
+                    </button>
+                    <button className="secondary" onClick={download}>
+                      <Download />
+                      Exporter
+                    </button>
+                    <button className="secondary" onClick={() => saved.current?.click()}>
+                      <Upload />
+                      Importer
+                    </button>
+                  </div>
+                  <input
+                    hidden
+                    ref={saved}
+                    type="file"
+                    accept=".json"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0]
+                      e.target.value = ''
+                      if (!f) return
+                      try {
+                        loadSave(JSON.parse(await f.text()))
+                      } catch {
+                        status('Fichier invalide.', false)
+                      }
+                    }}
+                  />
+                  <button
+                    className="link"
+                    onClick={() => {
+                      N('')
+                      D('new')
+                    }}
+                  >
+                    Nouvelle carrière <RefreshCcw />
+                  </button>
+                </section>
+                <section className="panel">
+                  <h3>Mes parties</h3>
+                  {![...slots, ...legacy].length && <p>Aucune copie enregistrée.</p>}
+                  {[...slots, ...legacy].map((s, i) => (
+                    <div className="rank" key={i}>
+                      <strong>
+                        {s.name} · J{s.gameState?.day}
+                      </strong>
+                      <button className="round" title="Charger" onClick={() => loadSave(s)}>
+                        <FolderOpen />
+                      </button>
+                      {i < slots.length && (
+                        <button
+                          className="round"
+                          title="Supprimer"
+                          onClick={() =>
+                            confirm('Supprimer cette copie ?') && updateSlots(slots.filter((x) => x !== s))
+                          }
+                        >
+                          <Trash2 />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {legacy.length > 0 && (
+                    <p>
+                      Anciennes parties conservées. Les contrats importés repartent pour 30 jours et le
+                      matériel est converti en améliorations.
+                    </p>
+                  )}
+                </section>
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+      <div className="dock">
+        {pages.slice(0, 4).map(([name, Icon]) => (
+          <button
+            key={name}
+            onClick={() => (name === 'Explorer' ? explore() : go(name))}
+            aria-current={page === name ? 'page' : undefined}
+          >
+            <Icon />
+            {name}
+          </button>
+        ))}
+        <button onClick={() => M(true)}>
+          <Menu />
+          Plus
+        </button>
+      </div>
+      {playing && (
+        <div className="player">
+          <Portrait a={playing.a} />
+          <div>
+            <b>{playing.a.name}</b>
+            <p>
+              {playing.name} · {playing.beat.bpm} BPM
+            </p>
+          </div>
+          <Equalizer />
+          <button className="round" title="Arrêter" onClick={stop}>
+            <Pause fill="currentColor" />
+          </button>
+        </div>
+      )}
+      {msg && (
+        <div className="toast" role="status">
+          {msg}
+        </div>
+      )}
+      {modal && (
+        <Modal close={() => D('')}>
+          {modal === 'offer' && offer && (
+            <Contract
+              key={offer.id}
+              a={offer}
+              g={g}
+              act={act}
+              close={() => {
+                D('')
+                stop()
+                go('Artistes', offer.id)
+              }}
+            />
+          )}
+          {modal === 'deal' && deal && (
+            <>
+              <small>Proposition du jour · J{g.day}</small>
+              <h2>{deal.title}</h2>
+              <p>{deal.desc} Offre valable jusqu’à ce soir.</p>
+              <label>Artiste{activeSelect}</label>
+              <button
+                className="primary full"
+                disabled={!active(g, a)}
+                onClick={() => {
+                  if (act((s) => E.decide(s, a.id, false))) D('')
+                }}
+              >
+                Accepter · +{money(deal.fee)}
+              </button>
+              <button
+                className="secondary full"
+                disabled={!active(g, a) || g.cash < deal.cost}
+                onClick={() => {
+                  if (act((s) => E.decide(s, a.id, true))) D('')
+                }}
+              >
+                +{fmt(deal.audience)} fans · {deal.cost ? '−' + money(deal.cost) : 'Gratuit'}
+              </button>
+              <p>La deuxième option rapporte aussi 4 points de réputation.</p>
+            </>
+          )}
+          {modal === 'help' && (
+            <>
+              <small>Beat Hunter · Guide</small>
+              <h2>À toi de jouer</h2>
+              <p>
+                Tu diriges un label indépendant avec 500 000 € de départ. Clique sur son nom pour le
+                personnaliser.
+              </p>
+              <h3>01 · Repère un talent</h3>
+              <p>
+                Écoute ses boucles instrumentales, compare son potentiel et négocie sa prime contre une part
+                des revenus.
+              </p>
+              <h3>02 · Crée un titre</h3>
+              <p>
+                En studio, façonne ton beat. La tendance, la formation, le matériel et la promo influencent
+                tes résultats.
+              </p>
+              <h3>03 · Développe ton public</h3>
+              <p>
+                Joue des concerts et grimpe au classement. « Jour suivant » rend 30 d’énergie, distribue les
+                revenus du catalogue et fait avancer les contrats. Le temps est sous ton contrôle.
+              </p>
+              <button className="primary full" onClick={() => go('Missions')}>
+                Voir les missions
+              </button>
+            </>
+          )}
+          {modal === 'release' && last && (
+            <div className="result">
+              <div className="vinyl">
+                <Disc3 />
+              </div>
+              <small>{last.album ? 'Album' : 'Single'} en ligne</small>
+              <h2>{last.name}</h2>
+              <div className="stats">
+                <div>
+                  <small>Qualité</small>
+                  <b>{last.score}/100</b>
+                </div>
+                <div>
+                  <small>Écoutes</small>
+                  <b>{short(last.streams)}</b>
+                </div>
+                <div>
+                  <small>Recettes</small>
+                  <b>{money(last.income)}</b>
+                </div>
+              </div>
+              <button
+                className="primary full"
+                onClick={() => {
+                  D('')
+                  listen(a, last)
+                }}
+              >
+                Écouter <Play />
+              </button>
             </div>
           )}
-        </div>
-
-        {activeNegotiation && (
-          <NegotiationModal 
-            talent={activeNegotiation as Talent} 
-            gameState={gameState} 
-            onClose={() => setActiveNegotiation(null)}
-            onSuccess={finalizeContract}
-          />
-        )}
-
-        {showTourPlanner && (
-          <TourPlanner
-            gameState={gameState}
-            onClose={() => setShowTourPlanner(false)}
-            onCreateTour={(tour) => {
-              // create tour: deduct cost, add to tours, add an event
-              setGameState(prev => {
-                if (prev.budget < tour.cost) {
-                  return { ...prev, notifications: [...prev.notifications, 'Budget insuffisant pour lancer la tournée'].slice(-5) };
+          {(modal === 'label' || modal === 'new') && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!newName.trim()) return
+                if (modal === 'new') loadSave(E.fresh(newName.trim()))
+                else {
+                  commit({ ...g, label: newName.trim() })
+                  D('')
                 }
-                const newState = { ...prev } as GameState;
-                newState.budget = newState.budget - tour.cost;
-                newState.tours = [...(newState.tours || []), tour];
-                // create a simple event for the tour
-                const event = {
-                  id: `evt-${tour.id}`,
-                  type: 'Tour' as any,
-                  title: `Tournée: ${tour.destinations.join(', ')}`,
-                  description: `Tournée de ${tour.destinations.length} villes`,
-                  date: tour.startDate,
-                  location: tour.destinations[0],
-                  participants: [tour.artistId],
-                  rewards: { budget: tour.revenueEstimate, reputation: 8, experience: 100 },
-                  requirements: {}
-                } as any;
-                newState.activeEvents = [...newState.activeEvents, event];
-                newState.notifications = [...newState.notifications, `Tournée planifiée: ${tour.destinations.length} villes`].slice(-5);
-                // reduce artist energy
-                newState.signedArtists = newState.signedArtists.map(a => a.id === tour.artistId ? { ...a, energy: Math.max(0, (a.energy || 100) - tour.destinations.length * 10) } : a);
-                return newState;
-              });
-            }}
-          />
-        )}
-
-        {showEventManager && (
-          <EventManager
-            gameState={gameState}
-            onEventAction={handleEventAction}
-            onClose={() => setShowEventManager(false)}
-          />
-        )}
-
-        {/* Floating tour planner button */}
-        <button onClick={() => setShowTourPlanner(true)} className="fixed bottom-6 right-6 z-40 bg-emerald-600 p-3 rounded-full shadow-lg text-white">📅</button>
-
-        {showEquipmentShop && (
-          <EquipmentShop
-            gameState={gameState}
-            onPurchaseEquipment={handlePurchaseEquipment}
-            onClose={() => setShowEquipmentShop(false)}
-          />
-        )}
-
-        {showSkillTree && selectedArtistForSkills && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 md:p-4">
-            <div className="glass rounded-xl md:rounded-2xl max-w-4xl w-full max-h-[90vh] md:max-h-[80vh] overflow-hidden">
-              <div className="p-4 md:p-6 border-b border-white/10">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg md:text-2xl font-bold text-white flex items-center gap-2 md:gap-3 min-w-0">
-                    <Zap className="w-6 h-6 md:w-8 md:h-8 text-yellow-400 flex-shrink-0" />
-                    <span className="truncate">Développement de {selectedArtistForSkills.name}</span>
-                  </h2>
-                  <button
-                    onClick={() => {
-                      setShowSkillTree(false);
-                      setSelectedArtistForSkills(null);
-                    }}
-                    className="text-white/60 hover:text-white active:text-white transition-colors p-2 rounded-lg hover:bg-white/10 touch-manipulation min-w-[44px] min-h-[44px] flex items-center justify-center flex-shrink-0"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Nouvelles modales pour les systèmes avancés */}
-        {showTrainingModal && (
-          <TrainingModal
-            open={showTrainingModal}
-            roster={gameState.signedArtists}
-            onClose={() => setShowTrainingModal(false)}
-            onTrain={(artistId, skill, cost) => {
-              handleTrainSession(artistId, skill, cost);
-              setShowTrainingModal(false);
-            }}
-          />
-        )}
-        {showMiniGame && selectedArtistForGame && (
-          <MiniGame
-            talent={selectedArtistForGame}
-            gameState={gameState}
-            onGameComplete={handleMiniGameComplete}
-            onClose={() => {
-              setShowMiniGame(false);
-              setSelectedArtistForGame(null);
-            }}
-          />
-        )}
-
-        {showRivalrySystem && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 md:p-4">
-            <div className="glass rounded-xl md:rounded-2xl max-w-6xl w-full max-h-[90vh] md:max-h-[80vh] overflow-hidden">
-              <div className="p-4 md:p-6 border-b border-white/10">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg md:text-2xl font-bold text-white flex items-center gap-2 md:gap-3">
-                    <Crown className="w-6 h-6 md:w-8 md:h-8 text-yellow-400" />
-                    <span className="truncate">Système de Rivalité</span>
-                  </h2>
-                  <button
-                    onClick={() => setShowRivalrySystem(false)}
-                    className="text-white/60 hover:text-white active:text-white transition-colors p-2 rounded-lg hover:bg-white/10 touch-manipulation min-w-[44px] min-h-[44px] flex items-center justify-center"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-              <div className="p-4 md:p-6 max-h-[calc(90vh-100px)] md:max-h-[60vh] overflow-y-auto">
-                <RivalrySystem
-                  gameState={gameState}
-                  onRivalryAction={handleRivalryAction}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {showQuestSystem && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 md:p-4">
-            <div className="glass rounded-xl md:rounded-2xl max-w-6xl w-full max-h-[90vh] md:max-h-[80vh] overflow-hidden">
-              <div className="p-4 md:p-6 border-b border-white/10">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg md:text-2xl font-bold text-white flex items-center gap-2 md:gap-3">
-                    <Scroll className="w-6 h-6 md:w-8 md:h-8 text-purple-400" />
-                    <span className="truncate">Système de Quêtes</span>
-                  </h2>
-                  <button
-                    onClick={() => setShowQuestSystem(false)}
-                    className="text-white/60 hover:text-white active:text-white transition-colors p-2 rounded-lg hover:bg-white/10 touch-manipulation min-w-[44px] min-h-[44px] flex items-center justify-center"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-              <div className="p-4 md:p-6 max-h-[calc(90vh-100px)] md:max-h-[60vh] overflow-y-auto">
-                <QuestSystem
-                  gameState={gameState}
-                  onQuestAccept={handleQuestAccept}
-                  onQuestComplete={handleQuestComplete}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {showWeatherSystem && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 md:p-4">
-            <div className="glass rounded-xl md:rounded-2xl max-w-6xl w-full max-h-[90vh] md:max-h-[80vh] overflow-hidden">
-              <div className="p-4 md:p-6 border-b border-white/10">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg md:text-2xl font-bold text-white flex items-center gap-2 md:gap-3">
-                    <Cloud className="w-6 h-6 md:w-8 md:h-8 text-cyan-400" />
-                    <span className="truncate">Système Météo</span>
-                  </h2>
-                  <button
-                    onClick={() => setShowWeatherSystem(false)}
-                    className="text-white/60 hover:text-white active:text-white transition-colors p-2 rounded-lg hover:bg-white/10 touch-manipulation min-w-[44px] min-h-[44px] flex items-center justify-center"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-              <div className="p-4 md:p-6 max-h-[calc(90vh-100px)] md:max-h-[60vh] overflow-y-auto">
-                <WeatherSystem
-                  gameState={gameState}
-                  onWeatherChange={handleWeatherChange}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {showSaveLoadSystem && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 md:p-4">
-            <div className="glass rounded-xl md:rounded-2xl max-w-6xl w-full max-h-[90vh] md:max-h-[80vh] overflow-hidden">
-              <div className="p-4 md:p-6 border-b border-white/10">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg md:text-2xl font-bold text-white flex items-center gap-2 md:gap-3">
-                    <Save className="w-6 h-6 md:w-8 md:h-8 text-blue-400" />
-                    <span className="truncate">Sauvegarde & Chargement</span>
-                  </h2>
-                  <button
-                    onClick={() => setShowSaveLoadSystem(false)}
-                    className="text-white/60 hover:text-white active:text-white transition-colors p-2 rounded-lg hover:bg-white/10 touch-manipulation min-w-[44px] min-h-[44px] flex items-center justify-center"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-              <div className="p-4 md:p-6 max-h-[calc(90vh-100px)] md:max-h-[60vh] overflow-y-auto">
-                <SaveLoadSystem
-                  gameState={gameState}
-                  onLoadGame={handleLoadGame}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {showStatisticsSystem && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 md:p-4">
-            <div className="glass rounded-xl md:rounded-2xl max-w-6xl w-full max-h-[90vh] md:max-h-[80vh] overflow-hidden">
-              <div className="p-4 md:p-6 border-b border-white/10">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg md:text-2xl font-bold text-white flex items-center gap-2 md:gap-3">
-                    <BarChart3 className="w-6 h-6 md:w-8 md:h-8 text-green-400" />
-                    <span className="truncate">Statistiques Détaillées</span>
-                  </h2>
-                  <button
-                    onClick={() => setShowStatisticsSystem(false)}
-                    className="text-white/60 hover:text-white active:text-white transition-colors p-2 rounded-lg hover:bg-white/10 touch-manipulation min-w-[44px] min-h-[44px] flex items-center justify-center"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-              <div className="p-4 md:p-6 max-h-[calc(90vh-100px)] md:max-h-[60vh] overflow-y-auto">
-                <StatisticsSystem gameState={gameState} />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {showCareerMode && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 md:p-4">
-            <div className="glass rounded-xl md:rounded-2xl max-w-6xl w-full max-h-[90vh] md:max-h-[80vh] overflow-hidden">
-              <div className="p-4 md:p-6 border-b border-white/10">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg md:text-2xl font-bold text-white flex items-center gap-2 md:gap-3">
-                    <Trophy className="w-6 h-6 md:w-8 md:h-8 text-yellow-400" />
-                    <span className="truncate">Mode Carrière</span>
-                  </h2>
-                  <button
-                    onClick={() => setShowCareerMode(false)}
-                    className="text-white/60 hover:text-white active:text-white transition-colors p-2 rounded-lg hover:bg-white/10 touch-manipulation min-w-[44px] min-h-[44px] flex items-center justify-center"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-              <div className="p-4 md:p-6 max-h-[calc(90vh-100px)] md:max-h-[60vh] overflow-y-auto">
-                <CareerMode
-                  gameState={gameState}
-                  onMilestoneComplete={handleMilestoneComplete}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-      </main>
+              }}
+            >
+              <small>Identité du label</small>
+              <h2>{modal === 'label' ? 'Nom du label' : 'Nouvelle carrière'}</h2>
+              <input
+                maxLength={30}
+                autoFocus
+                placeholder="Nom du label"
+                value={newName}
+                onChange={(e) => N(e.target.value)}
+              />
+              <button className="primary full" disabled={!newName.trim()}>
+                Valider <Check />
+              </button>
+            </form>
+          )}
+        </Modal>
+      )}
     </div>
-  );
-};
-
-export default App;
+  )
+}
+export default App

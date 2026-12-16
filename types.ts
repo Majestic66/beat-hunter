@@ -6,6 +6,7 @@ export enum Genre {
   Rock = "Rock",
   Jazz = "Jazz",
   Reggaeton = "Reggaeton",
+  JPop = "J-Pop",
   KPop = "K-Pop",
   Afrobeat = "Afrobeat",
   Classical = "Classical",
@@ -116,6 +117,7 @@ export interface Achievement {
 }
 
 export interface Release {
+  reputationGain?: number;
   id: string;
   songTitle: string;
   revenue: number;
@@ -186,6 +188,19 @@ export interface Player {
   signedArtists: Talent[];
   score: number;
   achievements: Achievement[];
+}
+
+export interface Tour {
+  id: string;
+  artistId: string;
+  destinations: string[];
+  nightsPerCity: number;
+  cost: number;
+  revenueEstimate: number;
+  startDate: number;
+  endDate: number;
+  progress: number;
+  status: string;
 }
 
 export interface GameState {
