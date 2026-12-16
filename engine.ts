@@ -1,3 +1,9 @@
+import * as Business from './empire'
+import * as H from './honors'
+import * as Social from './social'
+import * as I from './industry'
+import * as Prod from './production'
+import * as W from './world'
 import { gift, stars, validScores } from './live'
 import { Artist, artists, skills, countries, markets } from './roster'
 import { Beat, beatFor } from './sound'
@@ -10,6 +16,11 @@ import {
 } from './utils/skillsService'
 
 export type Track = {
+  organic?: boolean
+  release?: string
+  position?: number
+  invite?: Prod.Offer
+  clip?: Prod.Video
   id: string
   name: string
   artist: string
@@ -25,6 +36,11 @@ export type Track = {
 type Booking = { artist: string; city: string; day: number; fee: number; income: number; crowd: number }
 export type Game = {
   version: 2
+  industry?: I.Industry
+  life?: Social.Life
+  empire?: Business.Empire
+  honors?: H.Honors
+  world?: W.World
   live?: number[]
   label: string
   day: number
@@ -64,12 +80,31 @@ export const fresh = (label = 'Empire Records'): Game => ({
   events: [],
   promo: 0,
 })
+export function career(label: string, mode: number) {
+  const g = fresh(label)
+  H.get(g).mode = mode
+  if (mode === 1) {
+    g.cash = 5e6
+    g.gear = gear.map((t) => t.id)
+  }
+  if (mode === 2) {
+    const a = artists[0]
+    sign(g, a, a.requestedRoyalty, 30, a.requestedAdvance)
+    g.cash = 5000
+    g.rep = 0
+    g.team[0].fans = 75
+    g.team[0].currentContract.advance = 0
+  }
+  if (mode === 3) g.cash = 250000
+  g.history = [g.cash]
+  return g
+}
 export const fmt = (n: number) => Math.round(n).toLocaleString('fr-FR')
 export const money = (n: number) => fmt(n) + ' €'
 export const short = (n: number) =>
   Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 export const sum = (arr: number[]) => arr.reduce((s, n) => s + n, 0)
-export const fans = (g: Game) => sum(g.team.map((a) => a.fans))
+export const fans = (g: Game) => sum(g.team.map((a) => (g.life?.departures[a.id] !== undefined ? 0 : a.fans)))
 export const streams = (g: Game) => sum(g.tracks.map((t) => t.streams))
 export const shows = (g: Game) => sum(g.team.map((a) => a.shows))
 export const active = (g: Game, a: Artist) => a.until >= g.day
@@ -99,24 +134,38 @@ export const goals: [string, number, (g: Game) => number, number, string][] = [
   ['Réunis 25 000 fans', 25000, fans, 30000, 'Artistes'],
   ['Produis une collaboration', 1, (g) => g.tracks.filter((t) => t.feat).length, 40000, 'Studio'],
   ['Atteins un million d’écoutes', 1e6, streams, 100000, 'Studio'],
-  ['Joue dans dix salles', 10, shows, 120000, 'Tournées'],
+  ['Donne dix concerts', 10, shows, 120000, 'Tournées'],
   ['Gagne un million d’euros', 1e6, (g) => g.income, 150000, 'Studio'],
   ['Deviens le premier label', 1, (g) => (rankings(g)[0].mine ? 1 : 0), 250000, 'Classement'],
 ]
+// Keep original mission keys stable across imported careers.
+const milestones: [string, number[], (g: Game) => number, string][] = [
+  ['Artistes signés', [2, 4, 8], (g) => g.team.length, 'Explorer'],
+  ['Titres publiés', [3, 6, 12, 25, 50], (g) => g.tracks.length, 'Studio'],
+  ['Albums publiés', [1, 3, 6], (g) => g.tracks.filter((t) => t.album).length, 'Studio'],
+  ['Duos produits', [3, 7, 12], (g) => g.tracks.filter((t) => t.feat).length, 'Studio'],
+  ['Pays représentés', [3, 6, 10], (g) => new Set(g.team.map((a) => a.country)).size, 'Explorer'],
+  ['Étoiles en live', [1, 6, 12, 18, 24], stars, 'Live Tour'],
+  ['Concerts donnés', [5, 20, 40, 80], shows, 'Tournées'],
+  ['Équipements acquis', [1, 3, 6], (g) => g.gear.length, 'Matériel'],
+  ['Fans du label', [50000, 150000, 500000, 1000000], fans, 'Tournées'],
+  ['Écoutes cumulées', [3000000, 10000000, 30000000], streams, 'Studio'],
+  [
+    'Niveau de ton meilleur artiste',
+    [2, 4, 6],
+    (g) => Math.max(0, ...g.team.map((a) => a.level)),
+    'Artistes',
+  ],
+  ['Disques d’or ou mieux', [1, 3], (g) => g.tracks.filter((t) => t.streams >= 1e6).length, 'Studio'],
+]
+for (let step = 0; step < 5; step++)
+  for (const [name, targets, fn, page] of milestones) {
+    const target = targets[step]
+    if (target) goals.push([name + ' · ' + short(target), target, fn, 6000 * (step + 1), page])
+  }
 export function rankings(g: Game) {
-  const rivals = [
-    'Starlight Entertainment',
-    'Underground Beats',
-    'Electric Sounds',
-    'Velvet Club',
-    'Midnight FM',
-  ]
   return [
-    ...rivals.map((name, i) => ({
-      name,
-      mine: false,
-      score: [105000, 67000, 32000, 17000, 6000][i] + Math.floor((g.day - 1) * (460 - i * 60)),
-    })),
+    ...(g.world?.labels ?? W.initial(g.day)).map((l) => ({ ...l, mine: false })),
     { name: g.label, mine: true, score: fans(g) },
   ].sort((a, b) => b.score - a.score)
 }
@@ -150,13 +199,35 @@ export const demand = (a: Artist, rate: number, duration: number) =>
       (a.requestedAdvance * (1 + (a.requestedRoyalty - rate) * 0.034) * (duration === 60 ? 1.32 : 1)) / 500,
     ) * 500,
   )
-export function sign(g: Game, a: Artist, rate: number, duration: number, price: number) {
+export function buy(g: Game, id: string, i: number) {
+  const a = I.roster(g, i).find((t) => t.id === id)
+  if (!a) throw Error('Artiste indisponible.')
+  const cost = Social.transferCost(g, a, i)
+  if (g.cash < cost) throw Error('Budget insuffisant.')
+  const l = Social.life(g)
+  delete l.departures[id]
+  const message = sign(g, a, a.requestedRoyalty, 30, cost, true)
+  const rival = g.world!.labels[i]
+  rival.budget += cost
+  rival.score = Math.max(0, rival.score - a.fans)
+  Social.rapport(g, i, 4)
+  return message
+}
+export function sign(g: Game, a: Artist, rate: number, duration: number, price: number, transfer = false) {
+  if (!transfer && W.rivals.some((_, i) => I.roster(g, i).some((t) => t.id === a.id)))
+    throw Error('Passe par le marché des transferts.')
+  if (transfer && !g.world) W.post(g, g.label, 'Accord de transfert')
   const present = g.team.find((t) => t.name === a.name)
   if (present && active(g, present)) throw Error('Artiste déjà sous contrat.')
-  if (price < demand(a, rate, duration)) throw Error('Offre refusée. Augmente la prime ou les royalties.')
+  if (!transfer && price < demand(a, rate, duration))
+    throw Error('Offre refusée. Augmente la prime ou les royalties.')
   pay(g, price)
   const member = present || structuredClone(a)
-  if (!present) g.team.push(member)
+  if (!present) {
+    g.team.push(member)
+    W.invite(g, member)
+    W.post(g, member.name, 'Je rejoins ' + g.label + ' !', member.id)
+  }
   member.until = g.day + duration - 1
   member.currentContract = { artistId: member.id, advance: price, royalty: rate, duration, status: 'active' }
   g.rep += present ? 1 : 5
@@ -181,7 +252,9 @@ export function train(g: Game, id: string, n: number) {
   return a.name + ' · Entraînement terminé · −' + money(price)
 }
 export const cost = (g: Game, album: boolean, promo: number) =>
-  (album ? 52000 : 12000) * (g.gear.includes('desk') ? 0.75 : 1) + promo
+  (album ? 52000 : g.honors?.mode === 2 && g.tracks.length < 3 ? 2400 : 12000) *
+    (g.gear.includes('desk') ? 0.75 : 1) +
+  promo
 export function publish(
   g: Game,
   id: string,
@@ -190,56 +263,120 @@ export function publish(
   album: boolean,
   promo: number,
   guest: string,
+  invite?: Prod.Offer,
+  extra?: I.Song[],
 ) {
   const a = get(g, id),
-    feat = guest ? get(g, guest) : null
+    feat = invite ? Prod.checkOffer(g, a, guest, invite) : guest ? get(g, guest) : null
   if (!title.trim() || title.length > 48 || feat === a) throw Error('Vérifie le titre et la collaboration.')
   if (g.tracks.some((t) => t.name.toLowerCase() === title.trim().toLowerCase() && t.artist === id))
     throw Error('Ce titre figure déjà au catalogue.')
+  const more = album ? (extra ?? I.sides(beat, title)) : []
+  if (
+    album &&
+    (more.length < 6 ||
+      more.length > 19 ||
+      new Set([...more.map((m) => m.name.trim().toLowerCase()), title.trim().toLowerCase()]).size !==
+        more.length + 1 ||
+      more.some(
+        (m) =>
+          !m.name.trim() ||
+          m.name.length > 48 ||
+          !m.beat.rows.flat().some(Boolean) ||
+          g.tracks.some((t) => t.artist === id && t.name.toLowerCase() === m.name.trim().toLowerCase()),
+      ))
+  )
+    throw Error('Vérifie les titres et les pistes de cet album.')
   const density = sum(beat.rows.map((r) => r.filter(Boolean).length))
   if (!density) throw Error('Ajoute des notes au séquenceur.')
-  const price = cost(g, album, promo)
+  if (a.energy < (album ? 60 : 30) || (!invite && feat && feat.energy < 20))
+    throw Error('Énergie insuffisante.')
+  const price = cost(g, album, promo) + (invite?.fee || 0)
   pay(g, price)
   work(a, album ? 60 : 30)
-  if (feat) work(feat, 20)
+  if (feat && !invite) work(feat, 20)
   const quality =
-    a.potential * 0.42 +
+    a.potential * 0.32 +
     a.charisma * 0.14 +
     skill(a, 0) * 2 +
     skill(a, 1) * 1.5 +
     skill(a, 5) +
+    (W.level(g) - 1) * 0.5 +
+    (W.trust(a) >= 80 ? 3 : 0) +
     a.level +
     (g.gear.includes('mic') ? 8 : 0) +
     (trend(g) === a.genre ? 9 : 0) +
-    (feat ? 7 : 0) +
+    (feat ? (Social.chemistry(g, a, feat) - 35) / 5 : 0) +
+    ((a.mood ?? 90) - 90) / 5 +
+    (Business.hired(g, 1) ? 4 : 0) +
     (gift(a, 1) ? 5 : 0) +
-    (density >= 12 && density <= 48 ? 5 : 0) +
-    Math.floor(Math.random() * 14)
+    I.songwriting(beat).total * 2 +
+    Math.floor(Math.random() * 8)
   const score = Math.min(100, Math.round(quality))
   const reach =
-    1 + promo / 35000 + (g.gear.includes('radio') ? 0.3 : 0) + skill(a, 3) * 0.035 + g.promo * 0.01
+    1 +
+    (g.empire?.branches.length || 0) * 0.025 +
+    promo / 35000 +
+    (g.gear.includes('radio') ? 0.3 : 0) +
+    skill(a, 3) * 0.035 +
+    g.promo * 0.01
   const listens = Math.round(
     (Math.sqrt(a.fans) * 490 + Math.sqrt(feat?.fans || 0) * 260 + score ** 2 * 10) *
       reach *
       (gift(a, 2) ? 1.2 : 1) *
       (album ? 3.4 : 1),
   )
-  const share = 1 - (a.currentContract.royalty + (feat?.currentContract.royalty || 0)) / 100
+  const share =
+    1 - (a.currentContract.royalty + (invite?.royalty ?? feat?.currentContract.royalty ?? 0)) / 100
   const income = Math.round(listens * 0.014 * share + score ** 2 * (album ? 8 : 2.4) * share)
   const track = {
     id: crypto.randomUUID(),
     name: title.trim(),
     artist: id,
     feat: guest,
+    organic: promo === 0,
+    ...(invite ? { invite: { ...invite } } : {}),
     day: g.day,
     streams: listens,
     income,
     score,
-    beat,
+    beat: feat ? { ...beat, duet: artists.findIndex((x) => x.id === guest) + 1 } : beat,
     album,
     share,
   }
-  g.tracks.unshift(track)
+  if (album) {
+    const songs = [{ name: title, beat: track.beat }, ...more]
+    const weights = songs.map((t, i) => (i === 0 ? 2 : 1) * (4 + I.songwriting(t.beat).total))
+    const totalWeight = sum(weights)
+    let left = listens,
+      cash = income
+    const albumTracks = songs.map((song, i) => {
+      const fraction = weights[i] / totalWeight
+      const streams = i === songs.length - 1 ? left : Math.floor(listens * fraction),
+        take = i === songs.length - 1 ? cash : Math.floor(income * fraction)
+      left -= streams
+      cash -= take
+      return {
+        ...track,
+        name: song.name.trim(),
+        beat: song.beat,
+        album: i === 0,
+        feat: i === 0 ? guest : '',
+        invite: i === 0 ? invite : undefined,
+        release: track.id,
+        position: i + 1,
+        id: i ? crypto.randomUUID() : track.id,
+        streams,
+        income: take,
+        score: Math.max(
+          1,
+          Math.min(100, score + 2 * (I.songwriting(song.beat).total - I.songwriting(beat).total)),
+        ),
+      }
+    })
+    g.tracks.unshift(...albumTracks)
+  } else g.tracks.unshift(track)
+  if (invite && feat) W.post(g, feat.name, 'En featuring avec ' + a.name + ' sur « ' + track.name + ' » !')
   earn(g, income)
   g.promo = 0
   g.rep += Math.ceil(score / 17)
@@ -252,7 +389,7 @@ export function publish(
       .artist,
   )
   xp(a, album ? 160 : 85)
-  if (feat) {
+  if (feat && !invite) {
     feat.fans += Math.round(listens * 0.018 * boost)
     xp(feat, 55)
   }
@@ -274,37 +411,50 @@ export const cities = [
 ]
 export const venues = [
   { name: 'Club', fee: 2400, cap: 480, price: 16 },
-  { name: 'Festival', fee: 10800, cap: 2400, price: 24 },
-  { name: 'Arena', fee: 64000, cap: 15000, price: 38 },
+  { name: 'Festival', fee: 19600, cap: 2400, price: 19 },
+  { name: 'Arena', fee: 148000, cap: 15000, price: 20 },
 ]
-export function quote(g: Game, a: Artist, n: number) {
+export function quote(g: Game, a: Artist, n: number, city = cities[0], ticket = 100) {
+  const country = I.location[cities.indexOf(city)] || a.country,
+    local = I.popularity(g, a, country)
+  const last = Math.max(
+    g.industry?.visits[a.id + city] || -100,
+    ...g.bookings.filter((b) => b.artist === a.id && b.city === city).map((b) => b.day),
+  )
+  const demand = (0.42 + local / 90) * (last > g.day - 7 ? 0.6 : 1) * (2.25 - ticket / 80)
   const v = venues[n],
     crowd = Math.min(
       v.cap,
-      Math.round((a.fans * 0.12 + skill(a, 2) * 100 + a.charisma * 1.6) * (1 + skill(a, 4) * 0.03)),
+      Math.round(demand * (a.fans * 0.085 + skill(a, 2) * 100 + a.charisma * 1.6) * (1 + skill(a, 4) * 0.03)),
     )
   return {
     ...v,
     crowd,
+    local,
+    country,
     income: Math.round(
-      crowd *
-        v.price *
+      Math.round((crowd * v.price * ticket) / 100) *
         (g.gear.includes('light') ? 1.25 : 1) *
         (gift(a, 0) ? 1.15 : 1) *
         (1 + stars(g) / 100),
     ),
   }
 }
-export function book(g: Game, id: string, route: string[], n: number) {
-  const a = get(g, id),
-    q = quote(g, a, n)
-  if (!route.length) throw Error('Choisis une ville.')
+export function book(g: Game, id: string, route: string[], n: number, ticket = 100) {
+  if (![80, 100, 120].includes(ticket) || route.some((c) => !cities.includes(c)) || !venues[n])
+    throw Error('Circuit invalide.')
+  const a = get(g, id)
+  if (!route.length || new Set(route).size !== route.length) throw Error('Choisis des villes différentes.')
   const first = Math.max(g.day, ...g.bookings.filter((b) => b.artist === a.id).map((b) => b.day)) + 1
   if (first + route.length - 1 > a.until) throw Error('La tournée dépasse la fin du contrat.')
-  pay(g, q.fee * route.length)
-  route.forEach((city, i) =>
-    g.bookings.push({ artist: id, city, day: first + i, fee: q.fee, income: q.income, crowd: q.crowd }),
-  )
+  const fest = g.empire?.festival
+  if (fest?.ids.includes(id) && fest.date >= first && fest.date < first + route.length)
+    throw Error('Un festival est déjà prévu à cette date.')
+  pay(g, venues[n].fee * route.length)
+  route.forEach((city, i) => {
+    const { fee, income, crowd } = quote(g, a, n, city, ticket)
+    g.bookings.push({ artist: id, city, day: first + i, fee, income, crowd })
+  })
   return (
     a.name +
     ' · ' +
@@ -315,14 +465,27 @@ export function book(g: Game, id: string, route: string[], n: number) {
   )
 }
 export function next(g: Game) {
+  const opening = g.cash
+  H.finish(g)
+  if (g.day === 100 && g.honors?.mode === 3) g.honors.score = fans(g) + Math.round(g.cash / 10) + g.rep * 100
+  I.closeWeek(g)
   g.day++
+  W.tick(g)
+  I.newRelease(g)
+  Social.follow(g)
   let revenue = 0
   for (const a of g.team) {
     a.energy = Math.min(100, a.energy + (g.gear.includes('room') ? 45 : 30) + (gift(a, 4) ? 12 : 0))
     if (!active(g, a)) a.currentContract.status = 'expired'
   }
+  const sizes = new Map<string, number>()
+  for (const t of g.tracks) if (t.release) sizes.set(t.release, (sizes.get(t.release) || 0) + 1)
   for (const t of g.tracks) {
-    const count = Math.floor((1250 * t.score) / (g.day - t.day + 2) ** 1.35)
+    if (t.clip && g.day - t.clip.day <= 6)
+      Prod.addViews(g, t, Math.round(Prod.expected(t, t.clip.scene) / (1 + g.day - t.clip.day)))
+    const count = Math.floor(
+      (1250 * t.score) / Math.sqrt(t.release ? sizes.get(t.release)! : 1) / (g.day - t.day + 2) ** 1.35,
+    )
     const amount = Math.round(count * 0.009 * t.share)
     t.streams += count
     t.income += amount
@@ -331,10 +494,17 @@ export function next(g: Game) {
   const today = g.bookings.filter((b) => b.day === g.day)
   for (const b of today) {
     const a = get(g, b.artist)
+    W.post(g, a.name, 'Merci ' + b.city + ' pour ce concert !', a.id)
     const takings = Math.round(b.income * (a.energy < 45 ? 0.75 : 1))
     a.energy = Math.max(0, a.energy - 22)
     a.fans += Math.round(b.crowd * 0.45)
     a.shows++
+    const region = I.location[cities.indexOf(b.city)]
+    if (region) {
+      const x = I.state(g)
+      x.visits[a.id + b.city] = g.day
+      x.local[region] = Math.min(80, (x.local[region] || 0) + 4)
+    }
     Object.assign(a, allocateSkillXPForEvent(a, { type: 'Concert', rewards: { experience: 50 } }).artist)
     xp(a, 60)
     g.rep += 3
@@ -343,19 +513,22 @@ export function next(g: Game) {
   }
   g.bookings = g.bookings.filter((b) => b.day > g.day)
   earn(g, revenue)
+  Business.operate(g)
+  H.unlock(g)
   g.history = [...g.history, g.cash].slice(-28)
   return (
     'Jour ' +
     g.day +
     ' · ' +
     (today.length ? today.length + (today.length === 1 ? ' concert · ' : ' concerts · ') : '') +
-    '+' +
-    money(revenue) +
+    (g.cash >= opening ? '+' : '') +
+    money(g.cash - opening) +
     ' · Énergie restaurée'
   )
 }
 // Every three days, the player gets one time-limited choice between cash and growth.
 const deals = [
+  ...W.deals,
   [
     'Une radio locale veut une session live',
     'Prends le cachet ou finance la diffusion nationale.',
@@ -387,7 +560,7 @@ const deals = [
 ] as const
 export function opportunity(g: Game) {
   if (g.day % 3 !== 0 || g.events.includes('deal' + g.day) || !g.team.some((a) => active(g, a))) return null
-  const [title, desc, fee, cost, audience] = deals[(g.day / 3 - 1) % deals.length]
+  const [title, desc, fee, cost, audience] = deals[g.world?.offers[0] ?? (g.day / 3 - 1) % deals.length]
   return { title, desc, fee, cost, audience }
 }
 export function decide(g: Game, id: string, growth: boolean) {
@@ -416,6 +589,17 @@ export function restore(raw: any): Game {
       !['team', 'tracks', 'gear', 'history', 'bookings', 'goals', 'likes', 'log', 'events'].every((k) =>
         Array.isArray(old[k]),
       ) ||
+      !Business.valid(old.empire) ||
+      (old.empire?.festival &&
+        (!old.empire.festival.ids.every((id: string) =>
+          old.team.some((a: any) => a.id === id && a.until >= old.empire.festival.date),
+        ) ||
+          old.empire.festival.date <= old.day)) ||
+      !H.valid(old.honors) ||
+      !Social.valid(old.life) ||
+      (old.life?.story && !old.team.some((a: any) => a.id === old.life.story.id)) ||
+      !I.valid(old.industry) ||
+      !W.valid(old.world) ||
       !validScores(old.live) ||
       !old.history.every(Number.isFinite) ||
       old.history.length > 28 ||
@@ -452,6 +636,19 @@ export function restore(raw: any): Game {
       !old.tracks.every(
         (t: any) =>
           typeof t?.name === 'string' &&
+          typeof t.id === 'string' &&
+          old.team.some((a: any) => a.id === t.artist) &&
+          (t.organic === undefined || typeof t.organic === 'boolean') &&
+          (t.release === undefined ||
+            (typeof t.release === 'string' &&
+              Number.isInteger(t.position) &&
+              t.position >= 1 &&
+              t.position <= 20)) &&
+          (t.invite === undefined || (Prod.validOffer(t.invite) && t.invite.id === t.feat)) &&
+          (t.clip === undefined ||
+            (Prod.validClip(t.clip) &&
+              t.clip.day <= old.day &&
+              old.team.some((a: any) => a.id === t.artist))) &&
           ['score', 'streams', 'day', 'share', 'income'].every((k) => Number.isFinite(t[k])) &&
           t.day <= old.day &&
           Array.isArray(t.beat?.rows) &&

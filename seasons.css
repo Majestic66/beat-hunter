@@ -1,0 +1,399 @@
+.seasonArt {
+  padding: clamp(20px, 4vw, 48px);
+  border-radius: 22px;
+  background:
+    linear-gradient(90deg, #090818f5, #25173788 64%, #27112a25),
+    url(/art/city-4.webp) center 55% / cover;
+  margin-bottom: 16px;
+  border: 1px solid #ffffff19;
+  overflow-wrap: anywhere;
+}
+.seasonArt.calendar {
+  background-image: linear-gradient(90deg, #120b24ec, #39183320), url(/art/city-0.webp);
+}
+.seasonArt h2 {
+  font: italic 800 clamp(46px, 6.6vw, 92px)/1 'Barlow Condensed';
+  margin: 12px 0 16px;
+  text-transform: uppercase;
+  letter-spacing: -0.025em;
+}
+.seasonArt em,
+.hitRow.ours strong,
+.mixScore b {
+  color: var(--accent);
+}
+.hitRow {
+  padding: 14px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.hitRow > b {
+  min-width: 36px;
+  font: italic 800 24px 'Barlow Condensed';
+  color: var(--violet);
+}
+.hitRow > div {
+  flex: 1;
+  min-width: 0;
+}
+.hitRow > span {
+  text-align: right;
+  font-size: 13px;
+}
+.hitRow small {
+  display: block;
+  color: var(--violet);
+  font-size: 10px;
+}
+.hitRow p,
+.mixScore p {
+  font-size: 12px;
+  margin: 3px 0;
+}
+.hitRow .link {
+  text-align: left;
+  margin: 6px 0;
+}
+.panel select.narrow {
+  width: auto;
+  max-width: 51%;
+  margin: 0;
+}
+.ledger,
+.sequence,
+.mixScore {
+  margin-bottom: 16px;
+}
+.ledger summary,
+.sequence summary {
+  cursor: pointer;
+  margin: 14px 0;
+  color: var(--violet);
+}
+.sequence,
+.mixScore {
+  padding: 12px;
+  background: #b088ff0c;
+  border-radius: 14px;
+  font-size: 12px;
+  margin-top: 12px;
+}
+.seqLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.seqLine input:not([type='range']) {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  padding: 7px;
+  height: 36px;
+}
+.seqLine svg,
+.sequence .link svg {
+  width: 16px;
+}
+.seqLine button {
+  padding: 4px 2px;
+}
+.sequence .link {
+  margin: 8px 0;
+  font-size: 12px;
+}
+.miniSteps {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  gap: 2px;
+  margin: 3px 0;
+}
+.miniSteps button {
+  background: #ffffff1a;
+  border-radius: 3px;
+  height: 22px;
+}
+.miniSteps button[aria-pressed='true'] {
+  background: var(--accent);
+}
+.seasonNav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.seasonNav button {
+  flex: 1;
+  white-space: nowrap;
+  gap: 7px;
+  padding: 12px;
+  background: #181920;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.seasonNav svg {
+  width: 16px;
+  color: var(--violet);
+}
+.seasonNav button:hover {
+  border-color: var(--violet);
+}
+@media (max-width: 600px) {
+  .hitRow {
+    font-size: 13px;
+    gap: 7px;
+  }
+  .seasonNav button {
+    font-size: 12px;
+    padding: 10px;
+  }
+  .panel select.narrow {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .ledger .stats b {
+    font-size: 15px;
+  }
+}
+.bureau {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.bureau select,
+.bureau p,
+.bureau h3 {
+  margin: 12px 0;
+}
+.bureau summary,
+.response summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 0;
+  color: #d4beff;
+}
+.bureau summary:after,
+.response summary:after {
+  content: '+';
+  margin-left: auto;
+}
+.bureau details[open] summary:after,
+.response[open] summary:after {
+  content: '−';
+}
+.bureau details,
+.response {
+  border-top: 1px solid var(--line);
+}
+.trade {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.trade .portrait {
+  width: 72px;
+  border-radius: 12px;
+}
+.trade p {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.trade .link {
+  font-size: 13px;
+}
+.seasonArt.transfer {
+  background-image: linear-gradient(90deg, #090818f5, #25173788), url(/art/city-2.webp);
+}
+.response {
+  font-size: 12px;
+}
+.response p {
+  font-size: 13px;
+}
+.advice small {
+  display: block;
+  color: var(--violet);
+}
+.seasonArt.gold,
+.gala {
+  background-image: linear-gradient(90deg, #140c0af2, #25152790), url(/art/city-7.webp);
+  background-size: cover;
+  background-position: center;
+}
+.gold em,
+.cup,
+.prize strong {
+  color: #ffd078;
+}
+.seasonNav button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: #ceff6266;
+}
+.gala {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cup {
+  margin: 24px auto;
+  width: 88px;
+  height: 88px;
+  filter: drop-shadow(0 0 20px #ffc14c66);
+}
+.prize {
+  padding: 10px;
+  animation: appear 0.38s both;
+}
+.prize strong {
+  display: block;
+}
+.covers summary {
+  color: var(--violet);
+  cursor: pointer;
+  margin: 14px 0;
+}
+.sleeve {
+  width: min(100%, 260px);
+  margin: 10px auto 16px;
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 7%;
+  background: linear-gradient(140deg, #060509, var(--base));
+  text-shadow: 0 2px 6px #000b;
+  border-radius: 8px;
+  box-shadow: 0 12px 22px #0005;
+}
+.sleeve.hue0 {
+  --base: #085349;
+  --ink: #d5fc44;
+}
+.sleeve.hue1 {
+  --base: #773dee;
+  --ink: #8cfaff;
+}
+.sleeve.hue2 {
+  --base: #d72f76;
+  --ink: #ffdf85;
+}
+.sleeve i {
+  position: absolute;
+  inset: 10%;
+  z-index: -1;
+  background: repeating-radial-gradient(circle, var(--ink) 1px, transparent 3px, transparent 6px);
+  border-radius: 50%;
+  box-shadow: 0 0 25px var(--ink);
+}
+.sleeve.theme1 i {
+  inset: -30%;
+  border-radius: 0;
+  background: repeating-radial-gradient(
+    ellipse at bottom left,
+    var(--ink) 2px,
+    transparent 5px,
+    transparent 12px
+  );
+  transform: rotate(-30deg);
+}
+.sleeve.theme2 i {
+  background: repeating-conic-gradient(var(--ink) 0deg 5deg, transparent 6deg 12deg);
+  transform: skew(-22deg);
+}
+.sleeve b {
+  font: italic 800 28px/0.98 'Barlow Condensed';
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+.sleeve small {
+  color: white;
+  overflow-wrap: anywhere;
+}
+.campus {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.campus h2 {
+  max-width: 76%;
+  font-size: clamp(35px, 5vw, 80px);
+}
+.buildings {
+  position: absolute;
+  inset: auto 4% 0 auto;
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  width: 24%;
+  z-index: -1;
+  transform: skewY(-7deg);
+  transform-origin: top right;
+}
+.buildings i {
+  width: 33%;
+  border-top: 4px solid var(--accent);
+  box-shadow:
+    inset -12px 0 #070715a0,
+    0 0 30px #9665ff59;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 6px, #141023 6px 10px),
+    repeating-linear-gradient(#201731 0 8px, #ddaaff 8px 11px, #0b0716 11px 17px, #f9cd8d 17px 19px);
+}
+.bureau > svg {
+  color: var(--violet);
+}
+.pitch {
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.pitch b {
+  min-width: 40px;
+  text-align: center;
+}
+.pitch small {
+  margin-right: auto;
+}
+@media (max-width: 600px) {
+  .hero + .seasonNav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hero + .seasonNav button {
+    padding: 10px 4px;
+    gap: 4px;
+    font-size: clamp(11px, 3vw, 13px);
+  }
+}
+.seasonNav button {
+  flex-basis: auto;
+  min-width: max-content;
+}
+@media (max-width: 700px) {
+  .campus + .seasonNav,
+  .gold + .seasonNav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .seasonNav button {
+    min-width: 0;
+  }
+  .seasonNav button {
+    min-height: 44px;
+  }
+}
+@media (min-width: 380px) and (max-width: 700px) {
+  .campus + .seasonNav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

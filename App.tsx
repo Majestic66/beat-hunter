@@ -1,3 +1,20 @@
+import { Recovery, protect, saveKey as key } from './recovery'
+import { EmpireView } from './EmpireView'
+import { dividend } from './empire'
+import { Building2 } from 'lucide-react'
+import { CoverStudio, HonorsView } from './HonorsView'
+import * as H from './honors'
+import { Market, Wish } from './SocialView'
+import * as Social from './social'
+import { Agenda, Charts, Mix, Tracklist, Accounts } from './IndustryView'
+import * as I from './industry'
+import { ListMusic } from 'lucide-react'
+import { Clip, Guests } from './Backstage'
+import { Offer, guests, ask } from './production'
+import { Film } from 'lucide-react'
+import { Hub, Community, TrophyRoom, unread } from './Career'
+import * as W from './world'
+import { MessagesSquare, Newspaper } from 'lucide-react'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   LayoutGrid,
@@ -71,9 +88,16 @@ const pages = [
   ['Classement', Trophy],
   ['Statistiques', ChartNoAxesCombined],
   ['Défi rythme', Gamepad2],
+  ['Messages', MessagesSquare],
+  ['BeatFeed', Newspaper],
+  ['BEAT 100', ListMusic],
+  ['Calendrier', CalendarDays],
+  ['Marché', UsersRound],
+  ['Awards', Trophy],
+  ['Empire', Building2],
   ['Sauvegardes', Save],
 ] as const
-const key = 'beat-hunter.career.v2'
+
 const read = (k: string, back: any) => {
   try {
     return JSON.parse(localStorage.getItem(k) || 'null') ?? back
@@ -106,6 +130,28 @@ const collection = [
 const vault = artists.filter((t) => !revised.has(t.id) && t.portrait == null)
 const tiles = new Map(portraitIds.map((id, i) => [id, i]))
 const byName = new Map(artists.map((a) => [a.name, a]))
+function artFor(id: string) {
+  const n = guests.get(id)?.portrait,
+    hq = revised.get(id),
+    old = tiles.get(id)
+  if (n != null) return { src: '/art/headliners.webp', x: n % 4, y: Math.floor(n / 4), cols: 4, rows: 3 }
+  if (hq != null)
+    return {
+      src: '/art/press-' + Math.floor(hq / 12) + '.webp',
+      x: hq % 4,
+      y: Math.floor(hq / 4) % 3,
+      cols: 4,
+      rows: 3,
+    }
+  if (old != null)
+    return {
+      src: '/art/faces-' + Math.floor(old / 24) + '.webp',
+      x: old % 6,
+      y: Math.floor(old / 6) % 4,
+      cols: 6,
+      rows: 4,
+    }
+}
 function Portrait({ a }: { a: Artist }) {
   const canonical = byName.get(a.name) || a
   const [failed, set] = useState<string[]>([])
@@ -227,7 +273,7 @@ function Equalizer() {
     </span>
   )
 }
-function Contract({ a, act, g, close, demo }: any) {
+function Contract({ a, act, g, close, demo, guest }: any) {
   const [rate, setRate] = useState(a.requestedRoyalty),
     [duration, setDuration] = useState(30),
     [price, setPrice] = useState(E.demand(a, rate, 30))
@@ -258,6 +304,14 @@ function Contract({ a, act, g, close, demo }: any) {
         ))}
       </div>
       <Specialty a={a} prospect />
+      <p>Personnalité · {W.trait(a)}</p>
+      {guest && (
+        <button className="bookingFeat" onClick={guest}>
+          <MicVocal />
+          Proposer un feat
+          <ArrowRight />
+        </button>
+      )}
       <h3>Négocier le contrat</h3>
       <div className="row">
         <span>Durée</span>
@@ -393,8 +447,10 @@ function Rhythm({
     </div>
   )
 }
-function App() {
-  const [g, G] = useState<Game>(load),
+function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; recovered?: Game }) {
+  const [partner, Partner] = useState(0),
+    [libraryLimit, LimitLibrary] = useState(16)
+  const [g, G] = useState<Game>(() => recovered ?? load()),
     current = useRef(g)
   const [page, P] = useState('Accueil'),
     [menu, M] = useState(false),
@@ -402,7 +458,7 @@ function App() {
     [selected, S] = useState(''),
     [offer, O] = useState<Artist | null>(null)
   const [msg, T] = useState(''),
-    [error, Err] = useState(''),
+    [error, Err] = useState(recoveryNotice),
     [sound, U] = useState(() => read('bh.sound', true)),
     timer = useRef(0)
   const [slots, Slots] = useState<any[]>(() => read('bh.slots', [])),
@@ -415,10 +471,17 @@ function App() {
     [limit, Limit] = useState(12),
     [offset, F] = useState(0)
   const [title, Title] = useState(''),
-    [feat, Feat] = useState(''),
+    [feat, changeFeat] = useState(''),
+    [invite, offerGuest] = useState<Offer>(),
+    [starter, setStarter] = useState<Offer>(),
+    [clipId, chooseClip] = useState(''),
     [album, Album] = useState(false),
     [promo, Promo] = useState(0),
     [pattern, B] = useState<Beat | null>(null)
+  const [cover, Cover] = useState(0),
+    [mode, Mode] = useState(0)
+  const [ticket, TicketPrice] = useState(100),
+    [sides, Sides] = useState<I.Song[]>([])
   const [venue, V] = useState(0),
     [route, R] = useState<string[]>([]),
     [playing, A] = useState<{
@@ -432,6 +495,16 @@ function App() {
   const demos = useRef(new Map<string, Beat>())
   const [last, Last] = useState<Track | null>(null),
     [newName, N] = useState('')
+  function Feat(id: string) {
+    changeFeat(id)
+    offerGuest(undefined)
+  }
+  function openClip(id: string) {
+    stop()
+    chooseClip(id)
+    D('clip')
+  }
+  const video = g.tracks.find((t) => t.id === clipId)
   const available = g.team.filter((a) => active(g, a))
   const a = g.team.find((t) => t.id === selected) || available[0] || g.team[0]
   const beat =
@@ -440,6 +513,7 @@ function App() {
   const [extended, setExtended] = useState(false)
   const [special, filterSpecial] = useState('')
   const signedNames = new Set(g.team.map((a) => a.name))
+  const reserved = new Set(W.rivals.flatMap((_, i) => I.roster(g, i).map((a) => a.id)))
   const listed = collection.filter((t) => !signedNames.has(t.name))
   const free = [
     ...listed,
@@ -451,7 +525,7 @@ function App() {
       (!special || signatures[identity(t)].name === special) &&
       (!genre || genre === t.genre) &&
       (!liked || g.likes.includes(t.id)) &&
-      uid(t.name + ' ' + t.bio + ' ' + t.genre + ' ' + t.country).includes(uid(needle)),
+      (!needle || uid(t.name + ' ' + t.bio + ' ' + t.genre + ' ' + t.country).includes(uid(needle))),
   )
   if (sort === 'Potentiel') options.sort((a, b) => b.potential - a.potential)
   if (sort === 'Prime') options.sort((a, b) => a.requestedAdvance - b.requestedAdvance)
@@ -461,9 +535,11 @@ function App() {
     (_, i) => pool[(i + offset + 4 * (g.day - 1)) % pool.length],
   )
   const ranking = E.rankings(g)
-  const mission = goals.findIndex((_, i) => !g.goals.includes('m' + i)),
-    goal = goals[mission]
   const ready = (i: number) => goals[i][2](g) >= goals[i][1]
+  const openGoals = goals.map((_, i) => i).filter((i) => !g.goals.includes('m' + i))
+  const mission = openGoals.find(ready) ?? openGoals[0] ?? -1,
+    goal = goals[mission]
+  const [category, showCategory] = useState('Toutes')
   const trackArtist = (t: Track) => g.team.find((x) => x.id === t.artist)
   const saved = useRef<HTMLInputElement>(null)
   const status = (text: string, ok = true) => {
@@ -475,13 +551,23 @@ function App() {
         audio.chime(ok)
       } catch {}
   }
-  function commit(next: Game) {
+  function commit(next: Game, replacing = false) {
+    const prev = current.current
+    if (replacing || prev.day !== next.day)
+      void protect(prev, replacing ? 'Avant remplacement' : 'Fin de journée').catch(() => {})
+
     current.current = next
     G(next)
     try {
       localStorage.setItem(key, JSON.stringify(next))
+      localStorage.removeItem('bh.backupPending')
       Err('')
     } catch {
+      void protect(next, 'Dernier secours')
+        .then(() => {
+          if (current.current === next) localStorage.setItem('bh.backupPending', '1')
+        })
+        .catch(() => {})
       Err('Stockage local indisponible. Exporte ta carrière dans Sauvegardes.')
     }
   }
@@ -493,7 +579,27 @@ function App() {
         (a) => a.level >= 2 && current.current.team.some((t) => t.id === a.id && t.level < 2),
       )
       if (unlocked) text += ' · Atout débloqué · ' + signatures[identity(unlocked)].name
+      H.unlock(next)
+      dividend(current.current, next)
+      if (next.day !== current.current.day) {
+        const delta = next.cash - current.current.cash
+        next.history[next.history.length - 1] = next.cash
+        text =
+          'Jour ' +
+          next.day +
+          ' · Solde du jour ' +
+          (delta >= 0 ? '+' : '') +
+          money(delta) +
+          ' · Énergie restaurée'
+      }
+      I.ledger(current.current, next, text)
+      const award = W.celebrate(current.current, next)
       addLog(next, text)
+      if (award) {
+        addLog(next, award)
+        text = award
+      }
+      if (invite && next.team.some((t) => t.id === invite.id)) Feat('')
       commit(next)
       status(text)
       return true
@@ -596,6 +702,8 @@ function App() {
   }
   function select(id: string) {
     S(id)
+    Album(false)
+    Sides([])
     B(null)
     Feat('')
     if (playing?.id === 'studio') stop()
@@ -655,7 +763,13 @@ function App() {
       Album(false)
       F(0)
       R([])
-      commit(next)
+      LimitLibrary(16)
+      Partner(0)
+      TicketPrice(100)
+      Cover(0)
+      Last(null)
+      setStarter(undefined)
+      commit(next, true)
       go('Accueil')
       status('Carrière chargée.')
     } catch {
@@ -679,7 +793,14 @@ function App() {
     setTimeout(() => URL.revokeObjectURL(link.href), 3000)
   }
   function card(t: Artist, member = false) {
-    const open = () => (member ? go('Artistes', t.id) : sheet(t))
+    const transfer = reserved.has(t.id) && !member
+    const open = () => {
+      if (transfer) {
+        Partner(W.rivals.findIndex((_, i) => I.roster(g, i).some((a) => a.id === t.id)))
+        go('Marché')
+      } else if (member) go('Artistes', t.id)
+      else sheet(t)
+    }
     return (
       <article className="talent" key={t.id}>
         <div className="photo">
@@ -728,7 +849,7 @@ function App() {
             <b>{member ? t.energy + ' %' : money(t.requestedAdvance)}</b>
           </span>
           <span>
-            {member ? 'Gérer' : 'Négocier'}
+            {member ? 'Gérer' : transfer ? 'Transfert' : 'Négocier'}
             <ArrowUpRight />
           </span>
         </button>
@@ -739,8 +860,10 @@ function App() {
     <nav>
       {pages.map(([name, Icon], i) => (
         <React.Fragment key={name}>
-          {[0, 6, 11].includes(i) && (
-            <small>{i === 0 ? 'Mon label' : i === 6 ? 'Progression' : 'Système'}</small>
+          {[0, 6, 13, 18].includes(i) && (
+            <small>
+              {i === 0 ? 'Mon label' : i === 6 ? 'Progression' : i === 13 ? 'Industrie' : 'Système'}
+            </small>
           )}
           <button
             aria-current={page === name ? 'page' : undefined}
@@ -749,6 +872,7 @@ function App() {
             <Icon />
             {name}
             {name === 'Live Tour' && <small className="liveBadge">{stars(g)}/24</small>}
+            {name === 'Messages' && unread(g) > 0 && <i />}
             {name === 'Missions' && goals.some((_, k) => ready(k) && !g.goals.includes('m' + k)) && <i />}
           </button>
         </React.Fragment>
@@ -815,50 +939,81 @@ function App() {
       </button>
     </section>
   )
-  const tracks = (
+  const releaseTracks =
+    modal === 'release' && last?.release
+      ? g.tracks.filter((t) => t.release === last.release)
+      : last
+        ? [last]
+        : []
+  const tracks = ['Studio', 'Artistes', 'Statistiques'].includes(page) && (
     <section className="panel">
       <div className="row">
         <h3>Catalogue</h3>
-        <small>{g.tracks.length} sorties</small>
+        <small>{g.tracks.length} titres</small>
       </div>
       {!g.tracks.length && <p>Les titres publiés seront disponibles ici.</p>}
-      {g.tracks.map((t) => {
+      {g.tracks.slice(0, libraryLimit).map((t) => {
         const artist = trackArtist(t)
         return (
           artist && (
-            <div className="track" key={t.id}>
-              <button className="round" aria-label={'Écouter ' + t.name} onClick={() => listen(artist, t)}>
-                {playing?.id === t.id ? <Pause /> : <Play />}
-              </button>
-              <div>
-                <b>{t.name}</b>
-                <p>
-                  {artist.name}
-                  {t.feat ? ' feat. ' + g.team.find((z) => z.id === t.feat)?.name : ''} ·{' '}
-                  {t.album ? 'Album' : 'Single'}
-                </p>
+            <div key={t.id} className="recordRow">
+              <div className="track">
+                <button className="round" aria-label={'Écouter ' + t.name} onClick={() => listen(artist, t)}>
+                  {playing?.id === t.id ? <Pause /> : <Play />}
+                </button>
+                <div>
+                  <b>{t.name}</b>
+                  <p>
+                    {artist.name}
+                    {t.feat
+                      ? ' feat. ' + (g.team.find((z) => z.id === t.feat) ?? guests.get(t.feat))?.name
+                      : ''}{' '}
+                    · {t.release ? 'Piste ' + t.position : t.album ? 'Album' : 'Single'}
+                  </p>
+                </div>
+                <div>
+                  <b>{short(t.streams)} écoutes</b>
+                  <p>
+                    {money(t.income)} {W.medal(t.streams) > 0 && ' · ' + W.discs[W.medal(t.streams) - 1]}
+                  </p>
+                </div>
               </div>
-              <div>
-                <b>{short(t.streams)} écoutes</b>
-                <p>{money(t.income)}</p>
+              <div className="clipLine">
+                {t.invite && (
+                  <small>
+                    Invité · {money(t.invite.fee)} + {t.invite.royalty} %
+                  </small>
+                )}
+                <button className="link" onClick={() => openClip(t.id)}>
+                  <Film />
+                  {t.clip ? 'Clip · ' + short(t.clip.views) + ' vues' : 'Créer un clip'}
+                </button>
               </div>
             </div>
           )
         )
       })}
+      {g.tracks.length > libraryLimit && (
+        <button className="secondary full" onClick={() => LimitLibrary(libraryLimit + 16)}>
+          Voir plus de titres
+        </button>
+      )}
     </section>
   )
 
   const rank = ranking.findIndex((r) => r.mine) + 1
-  const cost = E.cost(g, album, promo)
-  const venueQuote = a && E.quote(g, a, venue)
+  const cost = E.cost(g, album, promo) + (invite?.fee || 0)
+  const dates = a ? route.map((city) => E.quote(g, a, venue, city, ticket)) : []
+  const routeCost = E.sum(dates.map((q) => q.fee)),
+    gross = E.sum(dates.map((q) => q.income))
   const deal = E.opportunity(g)
   const [tapping, tappingNow] = useState(false)
   const advance = () => {
     if (act(E.next)) {
       const state = current.current
       if (state.team.find((t) => t.id === feat && t.until < state.day)) Feat('')
-      if (E.opportunity(state)) D('deal')
+      if (state.day % 30 === 1) go('Awards')
+      else if (E.opportunity(state)) D('deal')
     }
   }
   const day = (
@@ -978,6 +1133,22 @@ function App() {
             </div>
           </div>
           <div className="view" key={page}>
+            {page === 'Empire' && <EmpireView g={g} act={act} go={go} />}
+            {page === 'Awards' && <HonorsView g={g} go={go} act={act} />}
+            {page === 'Marché' && (
+              <Market initial={partner} g={g} act={act} go={go} portrait={(a) => <Portrait a={a} />} />
+            )}
+            {page === 'BEAT 100' && (
+              <Charts
+                g={g}
+                go={go}
+                listen={(t) => {
+                  const artist = trackArtist(t)
+                  if (artist) listen(artist, t)
+                }}
+              />
+            )}
+            {page === 'Calendrier' && <Agenda g={g} go={go} />}
             {page === 'Accueil' && (
               <>
                 <section className="hero">
@@ -986,14 +1157,24 @@ function App() {
                     <button className="mission-tag" onClick={() => go('Missions')}>
                       <Target />{' '}
                       {goal
-                        ? 'Mission ' + String(mission + 1).padStart(2, '0') + ' / 09'
+                        ? 'Mission ' + String(mission + 1).padStart(2, '0') + ' / 50'
                         : 'Carrière accomplie'}
                     </button>
-                    <h2>
-                      {heroText[0]}
-                      <br />
-                      <em>{heroText[1]}</em>
-                    </h2>
+                    {mission < 9 ? (
+                      <h2>
+                        {heroText[0]}
+                        <br />
+                        <em>{heroText[1]}</em>
+                      </h2>
+                    ) : (
+                      <h2 className="later">
+                        {goal[0].split(' · ')[0]}
+                        <br />
+                        <em>
+                          {short(goal[2](g))} / {short(goal[1])}
+                        </em>
+                      </h2>
+                    )}
                     <button
                       className="primary"
                       onClick={() =>
@@ -1020,7 +1201,7 @@ function App() {
                               'Réserver des dates',
                               'Entrer en studio',
                               'Voir le classement',
-                            ][mission]}
+                            ][mission] || goal[4]}
                       <ArrowRight />
                     </button>
                   </div>
@@ -1030,6 +1211,30 @@ function App() {
                     {E.trend(g)}
                   </div>
                 </section>
+                <div className="seasonNav">
+                  <button onClick={() => go('Calendrier')}>
+                    <CalendarDays />
+                    Saison {I.season(g.day)} · J{((g.day - 1) % 30) + 1}/30
+                  </button>
+                  <button onClick={() => go('BEAT 100')}>
+                    <ListMusic /> BEAT 100
+                  </button>
+                  <button onClick={() => go('Awards')}>
+                    <Trophy />
+                    Awards
+                  </button>
+                  <button onClick={() => go('Empire')}>
+                    <Building2 />
+                    Empire
+                  </button>
+                </div>
+                <Hub g={g} go={go} />
+                {g.world?.bulletin && (
+                  <button className="careerNotice" onClick={() => go('BeatFeed')}>
+                    <Sparkles />
+                    {g.world.bulletin}
+                  </button>
+                )}
                 <TicketLink g={g} go={go} />
                 {deal && (
                   <button className="opportunity" onClick={() => D('deal')}>
@@ -1066,6 +1271,15 @@ function App() {
                   {log}
                 </div>
               </>
+            )}
+            {(page === 'BeatFeed' || page === 'Messages') && (
+              <Community
+                g={g}
+                go={go}
+                act={act}
+                inbox={page === 'Messages'}
+                portrait={(a) => <Portrait a={a} />}
+              />
             )}
             {page === 'Live Tour' && <LiveTour g={g} act={act} go={go} />}
             {page === 'Explorer' && (
@@ -1168,6 +1382,11 @@ function App() {
                       </div>
                       {preview(a)}
                       <Specialty a={a} />
+                      {active(g, a) && <Wish a={a} g={g} act={act} />}
+                      <button className="careerNotice" onClick={() => go('Messages')}>
+                        <MessagesSquare />
+                        {W.trait(a)} · Confiance {W.trust(a)} %<ArrowRight />
+                      </button>
                       <div className="stats">
                         <div>
                           <small>Fans</small>
@@ -1188,15 +1407,23 @@ function App() {
                       </div>
                       <Meter v={a.energy} />
                       <p className="advice">
-                        Contrat jusqu’au jour {a.until} · {a.currentContract.royalty} % de royalties.
+                        {g.life?.departures[a.id] !== undefined
+                          ? 'Transfert vers ' + W.rivals[g.life.departures[a.id]]
+                          : 'Contrat jusqu’au jour ' +
+                            a.until +
+                            ' · ' +
+                            a.currentContract.royalty +
+                            ' % de royalties.'}
                         <br />
-                        {a.energy < 30
-                          ? 'Laisse cet artiste récupérer en passant au lendemain.'
-                          : a.genre === E.trend(g)
-                            ? 'Son style est en tendance. Profite du bonus en studio.'
-                            : a.fans < 5000
-                              ? 'Essaie une date en club pour développer son public.'
-                              : 'Un duo permet de toucher les fans des deux artistes.'}
+                        {!active(g, a)
+                          ? 'Ton label conserve les titres déjà publiés.'
+                          : a.energy < 30
+                            ? 'Laisse cet artiste récupérer en passant au lendemain.'
+                            : a.genre === E.trend(g)
+                              ? 'Son style est en tendance. Profite du bonus en studio.'
+                              : a.fans < 5000
+                                ? 'Essaie une date en club pour développer son public.'
+                                : 'Un duo permet de toucher les fans des deux artistes.'}
                       </p>
                       <div className="actions">
                         {active(g, a) ? (
@@ -1209,8 +1436,15 @@ function App() {
                             </button>
                           </>
                         ) : (
-                          <button className="primary" onClick={() => sheet(a)}>
-                            Renouveler
+                          <button
+                            className="primary"
+                            onClick={() =>
+                              g.life?.departures[a.id] !== undefined
+                                ? (Partner(g.life.departures[a.id]), go('Marché'))
+                                : sheet(a)
+                            }
+                          >
+                            {g.life?.departures[a.id] !== undefined ? 'Marché' : 'Renouveler'}
                           </button>
                         )}
                       </div>
@@ -1297,6 +1531,41 @@ function App() {
                         />
                         <b>{beat.bpm} BPM</b>
                       </div>
+                      <div className="row pitch">
+                        <small>Tonalité</small>
+                        <button
+                          className="round"
+                          aria-label="Baisser d’un demi-ton"
+                          onClick={() => setBeat({ ...beat, key: (beat.key + 11) % 12 })}
+                        >
+                          −
+                        </button>
+                        <b>
+                          {
+                            [
+                              'Do',
+                              'Do ♯',
+                              'Ré',
+                              'Mi ♭',
+                              'Mi',
+                              'Fa',
+                              'Fa ♯',
+                              'Sol',
+                              'La ♭',
+                              'La',
+                              'Si ♭',
+                              'Si',
+                            ][beat.key]
+                          }
+                        </b>
+                        <button
+                          className="round"
+                          aria-label="Monter d’un demi-ton"
+                          onClick={() => setBeat({ ...beat, key: (beat.key + 1) % 12 })}
+                        >
+                          +
+                        </button>
+                      </div>
                       {beat.rows.map((row, i) => (
                         <div className="seq-row" key={i}>
                           <small>{audio.lanes[i]}</small>
@@ -1317,11 +1586,11 @@ function App() {
                           </div>
                         </div>
                       ))}
+                      <Mix beat={beat} />
                       <p className="advice">
                         {a.genre === E.trend(g) ? 'Style en tendance · +9 de qualité. ' : ''}
-                        {g.promo > 0 ? 'Bonus rythme · +' + g.promo + ' % de portée. ' : ''}Entre 12 et 48
-                        cases actives, gagne 5 points de qualité. Total actuel :{' '}
-                        {beat.rows.flat().filter(Boolean).length}.
+                        {g.promo > 0 ? 'Bonus rythme · +' + g.promo + ' % de portée. ' : ''}La composition
+                        compte pour 20 points. Total actuel : {beat.rows.flat().filter(Boolean).length}.
                       </p>
                     </section>
                     <section className="panel">
@@ -1339,14 +1608,36 @@ function App() {
                         <button aria-pressed={!album} onClick={() => Album(false)}>
                           Single
                         </button>
-                        <button aria-pressed={album} onClick={() => Album(true)}>
+                        <button
+                          aria-pressed={album}
+                          onClick={() => {
+                            Album(true)
+                            if (!sides.length)
+                              Sides(I.sides(beat, title || g.tracks.length + 1 + ' · ' + a.name))
+                          }}
+                        >
                           Album
                         </button>
                       </div>
+                      <CoverStudio name={title} artist={a.name} n={cover} set={Cover} />
+                      {album && (
+                        <Tracklist
+                          title={title}
+                          beat={beat}
+                          sides={sides}
+                          set={Sides}
+                          listen={(song) =>
+                            listen(a, { id: 'draft' + song.name, beat: song.beat, name: song.name } as Track)
+                          }
+                        />
+                      )}
                       <label>
                         Collaboration
                         <select value={feat} onChange={(e) => Feat(e.target.value)}>
                           <option value="">Solo</option>
+                          {invite && (
+                            <option value={invite.id}>{guests.get(invite.id)?.name} · Invité</option>
+                          )}
                           {available
                             .filter((t) => t.id !== a.id)
                             .map((t) => (
@@ -1356,6 +1647,32 @@ function App() {
                             ))}
                         </select>
                       </label>
+                      <button
+                        className="bookingFeat"
+                        onClick={() => {
+                          stop()
+                          setStarter(undefined)
+                          D('guest')
+                        }}
+                      >
+                        {invite ? (
+                          <>
+                            <Portrait a={guests.get(invite.id)!} />
+                            <div>
+                              Renégocier le feat
+                              <p>
+                                {money(invite.fee)} + {invite.royalty} %
+                              </p>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <MicVocal />
+                            Inviter un artiste externe
+                          </>
+                        )}{' '}
+                        <ArrowRight />
+                      </button>
                       <label>
                         Promotion
                         <select value={promo} onChange={(e) => Promo(+e.target.value)}>
@@ -1365,16 +1682,44 @@ function App() {
                         </select>
                       </label>
                       <p>
-                        Énergie requise · {album ? 60 : 30} % {feat ? ' + 20 % pour le duo' : ''}
+                        {feat && guests.get(feat) && (
+                          <>
+                            Alchimie · {Social.chemistry(g, a, guests.get(feat)!)} %<br />
+                          </>
+                        )}
+                        Énergie requise · {album ? 60 : 30} % {feat && !invite ? ' + 20 % pour le duo' : ''}
                       </p>
                       <button
                         className="primary full"
-                        disabled={!title.trim() || g.cash < cost || a.energy < (album ? 60 : 30)}
+                        disabled={
+                          !title.trim() ||
+                          (!!feat && !invite && !available.some((t) => t.id === feat && t.energy >= 20)) ||
+                          g.cash < cost ||
+                          a.energy < (album ? 60 : 30)
+                        }
                         onClick={() => {
-                          if (act((s) => E.publish(s, a.id, title, beat, album, promo, feat))) {
+                          if (
+                            act((s) => {
+                              const result = E.publish(
+                                s,
+                                a.id,
+                                title,
+                                beat,
+                                album,
+                                promo,
+                                feat,
+                                invite,
+                                sides,
+                              )
+                              H.get(s).covers[s.tracks[0].id] = cover
+                              return result
+                            })
+                          ) {
                             stop()
                             Last(current.current.tracks[0])
                             D('release')
+                            Album(false)
+                            Sides([])
                             Title('')
                             Feat('')
                             Promo(0)
@@ -1402,7 +1747,10 @@ function App() {
                   <div className="split">
                     <section className="panel">
                       <h3>Réserver une tournée</h3>
-                      <p>Une ville par jour, dans l’ordre choisi. Les concerts consomment 22 d’énergie.</p>
+                      <p>
+                        Une ville par jour, dans l’ordre choisi. Les concerts consomment 22 d’énergie. Sous 45
+                        à l’entrée en scène, les recettes baissent de 25 %.
+                      </p>
                       <div className="switch">
                         {E.venues.map((v, i) => (
                           <button key={i} aria-pressed={venue === i} onClick={() => V(i)}>
@@ -1424,22 +1772,41 @@ function App() {
                           </button>
                         ))}
                       </div>
-                      <p>
-                        {venueQuote.crowd} / {venueQuote.cap} places par date · {money(venueQuote.fee)} de
-                        frais par ville.
-                      </p>
+                      <label>
+                        Billet ·{' '}
+                        {((E.venues[venue].price * ticket) / 100).toLocaleString('fr-FR', {
+                          style: 'currency',
+                          currency: 'EUR',
+                        })}
+                        <select value={ticket} onChange={(e) => TicketPrice(+e.target.value)}>
+                          <option value={80}>Accessible · −20 %</option>
+                          <option value={100}>Standard</option>
+                          <option value={120}>Premium · +20 %</option>
+                        </select>
+                      </label>
+                      {dates.map((v, i) => (
+                        <div className="hitRow" key={i}>
+                          <div>
+                            {route[i]}
+                            <p>
+                              Popularité {v.local} % · {v.crowd}/{v.cap}
+                            </p>
+                          </div>
+                          <span>{money(v.income)}</span>
+                        </div>
+                      ))}
                       <div className="row">
-                        <b>Recettes prévues</b>
-                        <b>{money(venueQuote.income * route.length)}</b>
+                        <b>Résultat prévisionnel</b>
+                        <b>{money(gross - routeCost)}</b>
                       </div>
                       <button
                         className="primary full"
-                        disabled={!route.length || venueQuote.fee * route.length > g.cash}
+                        disabled={!route.length || routeCost > g.cash}
                         onClick={() => {
-                          if (act((s) => E.book(s, a.id, route, venue))) R([])
+                          if (act((s) => E.book(s, a.id, route, venue, ticket))) R([])
                         }}
                       >
-                        Réserver · {money(venueQuote.fee * route.length)}
+                        Réserver · {money(routeCost)}
                       </button>
                     </section>
                     <section className="panel">
@@ -1506,34 +1873,72 @@ function App() {
               </div>
             )}
             {page === 'Missions' && (
-              <div className="store">
-                {goals.map(([name, total, fn, prize, dest], i) => {
-                  const done = g.goals.includes('m' + i),
-                    v = done ? total : Math.min(total, fn(g))
-                  return (
-                    <section className="panel item" key={i}>
-                      <small>
-                        Mission 0{i + 1} · +{money(prize)}
-                      </small>
-                      <h3>{name}</h3>
-                      <div>
-                        <Meter v={v} max={total} />
-                        <p>
-                          {fmt(v)} / {fmt(total)}
-                        </p>
-                      </div>
-                      <button
-                        disabled={done}
-                        className={!done && ready(i) ? 'primary' : 'secondary'}
-                        onClick={() => (ready(i) ? claim(i) : go(dest))}
-                      >
-                        {done ? 'Terminée' : ready(i) ? 'Réclamer la prime' : dest}
-                        <ArrowRight />
-                      </button>
-                    </section>
-                  )
-                })}
-              </div>
+              <>
+                <Hub g={g} go={go} />
+                <div className="section-title">
+                  <h3>Objectifs · {g.goals.length}/50</h3>
+                  <select
+                    aria-label="Filtrer les missions"
+                    style={{ width: 'auto' }}
+                    value={category}
+                    onChange={(e) => showCategory(e.target.value)}
+                  >
+                    {['Toutes', 'À réclamer', 'En cours', 'Terminées', 'Palmarès'].map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </div>
+                {category === 'Palmarès' ? (
+                  <TrophyRoom g={g} go={go} />
+                ) : (
+                  <>
+                    <button
+                      className="link"
+                      style={{ marginBottom: 15 }}
+                      onClick={() => showCategory('Palmarès')}
+                    >
+                      <Trophy /> Prestige et disques certifiés <ArrowRight />
+                    </button>
+                    {category === 'À réclamer' && !openGoals.some(ready) && <p>Aucune prime en attente.</p>}
+                    {category === 'Terminées' && !g.goals.length && (
+                      <p>Réclame ta première prime pour valider une mission.</p>
+                    )}
+                    <div className="store">
+                      {goals.map(([name, total, fn, prize, dest], i) => {
+                        const done = g.goals.includes('m' + i),
+                          v = done ? total : Math.min(total, fn(g))
+                        if (
+                          category !== 'Toutes' &&
+                          category !== (done ? 'Terminées' : ready(i) ? 'À réclamer' : 'En cours')
+                        )
+                          return null
+                        return (
+                          <section className="panel item" key={i}>
+                            <small>
+                              Mission {String(i + 1).padStart(2, '0')} · +{money(prize)}
+                            </small>
+                            <h3>{name}</h3>
+                            <div>
+                              <Meter v={v} max={total} />
+                              <p>
+                                {fmt(v)} / {fmt(total)}
+                              </p>
+                            </div>
+                            <button
+                              disabled={done}
+                              className={!done && ready(i) ? 'primary' : 'secondary'}
+                              onClick={() => (ready(i) ? claim(i) : go(dest))}
+                            >
+                              {done ? 'Terminée' : ready(i) ? 'Réclamer la prime' : dest}
+                              <ArrowRight />
+                            </button>
+                          </section>
+                        )
+                      })}
+                    </div>
+                  </>
+                )}
+              </>
             )}
             {page === 'Classement' && (
               <div className="split">
@@ -1574,14 +1979,25 @@ function App() {
                                 className="secondary"
                                 onClick={() =>
                                   act((s) => {
-                                    if (s.events.includes('battle' + s.day) || s.cash < 4000)
+                                    if (
+                                      !E.active(s, a) ||
+                                      a.energy < 10 ||
+                                      s.events.includes('battle' + s.day) ||
+                                      s.cash < 4000
+                                    )
                                       throw Error('Défi indisponible.')
                                     s.events.push('battle' + s.day)
+                                    Social.rapport(s, W.rivals.indexOf(r.name), -5)
                                     s.cash -= 4000
                                     const t = s.team.find((t) => t.id === a.id)!
                                     t.energy -= 10
-                                    if (Math.random() * 100 >= chance)
+                                    const opponent = s.world?.labels.find((l) => l.name === r.name)
+                                    if (Math.random() * 100 >= chance) {
+                                      if (opponent) opponent.score += 1000
+                                      W.post(s, r.name, 'Victoire face à ' + a.name + ' !')
                                       return r.name + ' gagne le duel · −4 000 €'
+                                    }
+                                    W.post(s, a.name, 'Victoire contre ' + r.name + ' !', a.id)
                                     s.cash += 12000
                                     s.income += 12000
                                     t.fans += 2000
@@ -1612,6 +2028,7 @@ function App() {
             )}
             {page === 'Statistiques' && (
               <>
+                <Accounts g={g} />
                 <div className="panel">
                   <h3>Évolution du budget</h3>
                   <div className="bars">
@@ -1669,90 +2086,93 @@ function App() {
               </>
             )}
             {page === 'Sauvegardes' && (
-              <div className="split">
-                <section className="panel">
-                  <h3>{g.label}</h3>
-                  <p>
-                    La partie est enregistrée automatiquement dans ce navigateur. Exporte un fichier pour
-                    changer d’appareil ou garder une copie.
-                  </p>
-                  <div className="actions">
-                    <button
-                      className="primary"
-                      onClick={() =>
-                        updateSlots([{ name: g.label, gameState: g, id: crypto.randomUUID() }, ...slots])
-                      }
-                    >
-                      <Save />
-                      Créer une copie
-                    </button>
-                    <button className="secondary" onClick={download}>
-                      <Download />
-                      Exporter
-                    </button>
-                    <button className="secondary" onClick={() => saved.current?.click()}>
-                      <Upload />
-                      Importer
-                    </button>
-                  </div>
-                  <input
-                    hidden
-                    ref={saved}
-                    type="file"
-                    accept=".json"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0]
-                      e.target.value = ''
-                      if (!f) return
-                      try {
-                        loadSave(JSON.parse(await f.text()))
-                      } catch {
-                        status('Fichier invalide.', false)
-                      }
-                    }}
-                  />
-                  <button
-                    className="link"
-                    onClick={() => {
-                      N('')
-                      D('new')
-                    }}
-                  >
-                    Nouvelle carrière <RefreshCcw />
-                  </button>
-                </section>
-                <section className="panel">
-                  <h3>Mes parties</h3>
-                  {![...slots, ...legacy].length && <p>Aucune copie enregistrée.</p>}
-                  {[...slots, ...legacy].map((s, i) => (
-                    <div className="rank" key={i}>
-                      <strong>
-                        {s.name} · J{s.gameState?.day}
-                      </strong>
-                      <button className="round" title="Charger" onClick={() => loadSave(s)}>
-                        <FolderOpen />
-                      </button>
-                      {i < slots.length && (
-                        <button
-                          className="round"
-                          title="Supprimer"
-                          onClick={() =>
-                            confirm('Supprimer cette copie ?') && updateSlots(slots.filter((x) => x !== s))
-                          }
-                        >
-                          <Trash2 />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  {legacy.length > 0 && (
+              <>
+                <div className="split">
+                  <section className="panel">
+                    <h3>{g.label}</h3>
                     <p>
-                      Anciennes parties conservées. Les contrats importés repartent pour 30 jours et le
-                      matériel est converti en améliorations.
+                      La partie est enregistrée automatiquement dans ce navigateur. Exporte un fichier pour
+                      changer d’appareil ou garder une copie.
                     </p>
-                  )}
-                </section>
-              </div>
+                    <div className="actions">
+                      <button
+                        className="primary"
+                        onClick={() =>
+                          updateSlots([{ name: g.label, gameState: g, id: crypto.randomUUID() }, ...slots])
+                        }
+                      >
+                        <Save />
+                        Créer une copie
+                      </button>
+                      <button className="secondary" onClick={download}>
+                        <Download />
+                        Exporter
+                      </button>
+                      <button className="secondary" onClick={() => saved.current?.click()}>
+                        <Upload />
+                        Importer
+                      </button>
+                    </div>
+                    <input
+                      hidden
+                      ref={saved}
+                      type="file"
+                      accept=".json"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0]
+                        e.target.value = ''
+                        if (!f) return
+                        try {
+                          loadSave(JSON.parse(await f.text()))
+                        } catch {
+                          status('Fichier invalide.', false)
+                        }
+                      }}
+                    />
+                    <button
+                      className="link"
+                      onClick={() => {
+                        N('')
+                        D('new')
+                      }}
+                    >
+                      Nouvelle carrière <RefreshCcw />
+                    </button>
+                  </section>
+                  <section className="panel">
+                    <h3>Mes parties</h3>
+                    {![...slots, ...legacy].length && <p>Aucune copie enregistrée.</p>}
+                    {[...slots, ...legacy].map((s, i) => (
+                      <div className="rank" key={i}>
+                        <strong>
+                          {s.name} · J{s.gameState?.day}
+                        </strong>
+                        <button className="round" title="Charger" onClick={() => loadSave(s)}>
+                          <FolderOpen />
+                        </button>
+                        {i < slots.length && (
+                          <button
+                            className="round"
+                            title="Supprimer"
+                            onClick={() =>
+                              confirm('Supprimer cette copie ?') && updateSlots(slots.filter((x) => x !== s))
+                            }
+                          >
+                            <Trash2 />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {legacy.length > 0 && (
+                      <p>
+                        Anciennes parties conservées. Les contrats importés repartent pour 30 jours et le
+                        matériel est converti en améliorations.
+                      </p>
+                    )}
+                  </section>
+                </div>
+                <Recovery load={loadSave} />
+              </>
             )}
           </div>
         </main>
@@ -1802,145 +2222,202 @@ function App() {
         </div>
       )}
       {modal && (
-        <Modal close={() => D('')}>
-          {msg.startsWith('Lecture interrompue') && <p role="alert">{msg}</p>}
-          {modal === 'offer' && offer && (
-            <Contract
-              key={offer.id}
-              a={offer}
-              demo={preview(offer)}
-              g={g}
-              act={act}
-              close={() => {
-                D('')
-                stop()
-                go('Artistes', offer.id)
-              }}
-            />
-          )}
-          {modal === 'deal' && deal && (
-            <>
-              <small>Proposition du jour · J{g.day}</small>
-              <h2>{deal.title}</h2>
-              <p>{deal.desc} Offre valable jusqu’à ce soir.</p>
-              <label>Artiste{activeSelect}</label>
-              <button
-                className="primary full"
-                disabled={!active(g, a)}
-                onClick={() => {
-                  if (act((s) => E.decide(s, a.id, false))) D('')
-                }}
-              >
-                Accepter · +{money(deal.fee)}
-              </button>
-              <button
-                className="secondary full"
-                disabled={!active(g, a) || g.cash < deal.cost}
-                onClick={() => {
-                  if (act((s) => E.decide(s, a.id, true))) D('')
-                }}
-              >
-                +{fmt(deal.audience)} fans · {deal.cost ? '−' + money(deal.cost) : 'Gratuit'}
-              </button>
-              <p>La deuxième option rapporte aussi 4 points de réputation.</p>
-            </>
-          )}
-          {modal === 'help' && (
-            <>
-              <small>Beat Hunter · Guide</small>
-              <h2>À toi de jouer</h2>
-              <p>
-                Tu diriges un label indépendant avec 500 000 € de départ. Clique sur son nom pour le
-                personnaliser.
-              </p>
-              <h3>01 · Repère un talent</h3>
-              <p>
-                Chaque écoute crée une nouvelle démo instrumentale selon le style de l’artiste. Appuie sur les
-                flèches croisées pour la renouveler. Écoute les extraits, compare son potentiel et négocie sa
-                prime contre une part des revenus.
-              </p>
-              <h3>02 · Crée un titre</h3>
-              <p>
-                En studio, façonne ton beat. La tendance, la formation, le matériel et la promo influencent
-                tes résultats.
-              </p>
-              <h3>03 · Développe ton public</h3>
-              <p>
-                Joue des concerts et grimpe au classement. « Jour suivant » rend 30 d’énergie, distribue les
-                revenus du catalogue et fait avancer les contrats. Le temps est sous ton contrôle.
-              </p>
-              <h3>04 · Joue en live</h3>
-              <p>
-                Choisis Live Tour pour jouer sur huit scènes. Chaque étoile améliore les recettes des
-                prochaines tournées. Les artistes débloquent aussi leur spécialité au niveau 2.
-              </p>
-              <button className="primary full" onClick={() => go('Missions')}>
-                Voir les missions
-              </button>
-            </>
-          )}
-          {modal === 'release' && last && (
-            <div className="result">
-              <div className="vinyl">
-                <Disc3 />
-              </div>
-              <small>{last.album ? 'Album' : 'Single'} en ligne</small>
-              <h2>{last.name}</h2>
-              <div className="stats">
-                <div>
-                  <small>Qualité</small>
-                  <b>{last.score}/100</b>
-                </div>
-                <div>
-                  <small>Écoutes</small>
-                  <b>{short(last.streams)}</b>
-                </div>
-                <div>
-                  <small>Recettes</small>
-                  <b>{money(last.income)}</b>
-                </div>
-              </div>
-              <button
-                className="primary full"
-                onClick={() => {
+        <React.Fragment key={modal}>
+          <Modal
+            close={() => {
+              if (modal === 'guest') stop()
+              D('')
+            }}
+          >
+            {modal === 'guest' && a && (
+              <Guests
+                g={g}
+                lead={a}
+                previous={starter ?? invite}
+                list={[
+                  ...free,
+                  ...artists.filter(
+                    (t) => reserved.has(t.id) && !signedNames.has(t.name) && !free.some((u) => u.id === t.id),
+                  ),
+                ]}
+                portrait={(t) => <Portrait a={t} />}
+                demo={preview}
+                choose={(o) => {
+                  stop()
+                  changeFeat(o.id)
+                  offerGuest(o)
                   D('')
-                  listen(a, last)
                 }}
-              >
-                Écouter <Play />
-              </button>
-              <button className="secondary full" onClick={() => go('Live Tour')}>
-                Jouer ce titre en live <Gamepad2 />
-              </button>
-            </div>
-          )}
-          {(modal === 'label' || modal === 'new') && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!newName.trim()) return
-                if (modal === 'new') loadSave(E.fresh(newName.trim()))
-                else {
-                  commit({ ...g, label: newName.trim() })
-                  D('')
-                }
-              }}
-            >
-              <small>Identité du label</small>
-              <h2>{modal === 'label' ? 'Nom du label' : 'Nouvelle carrière'}</h2>
-              <input
-                maxLength={30}
-                autoFocus
-                placeholder="Nom du label"
-                value={newName}
-                onChange={(e) => N(e.target.value)}
               />
-              <button className="primary full" disabled={!newName.trim()}>
-                Valider <Check />
-              </button>
-            </form>
-          )}
-        </Modal>
+            )}
+            {modal === 'clip' && video && <Clip g={g} act={act} t={video} art={artFor} />}
+            {msg.startsWith('Lecture interrompue') && <p role="alert">{msg}</p>}
+            {modal === 'offer' && offer && (
+              <Contract
+                key={offer.id}
+                a={offer}
+                demo={preview(offer)}
+                guest={
+                  available.length && free.some((t) => t.id === offer.id)
+                    ? () => {
+                        const lead = a && active(g, a) ? a : available[0]
+                        stop()
+                        go('Studio', lead.id)
+                        setStarter({ id: offer.id, fee: ask(g, lead, offer, 10), royalty: 10 })
+                        D('guest')
+                      }
+                    : undefined
+                }
+                g={g}
+                act={act}
+                close={() => {
+                  D('')
+                  stop()
+                  go('Artistes', offer.id)
+                }}
+              />
+            )}
+            {modal === 'deal' && deal && (
+              <>
+                <small>Proposition du jour · J{g.day}</small>
+                <h2>{deal.title}</h2>
+                <p>{deal.desc} Offre valable jusqu’à ce soir.</p>
+                <label>Artiste{activeSelect}</label>
+                <button
+                  className="primary full"
+                  disabled={!active(g, a)}
+                  onClick={() => {
+                    if (act((s) => E.decide(s, a.id, false))) D('')
+                  }}
+                >
+                  Accepter · +{money(deal.fee)}
+                </button>
+                <button
+                  className="secondary full"
+                  disabled={!active(g, a) || g.cash < deal.cost}
+                  onClick={() => {
+                    if (act((s) => E.decide(s, a.id, true))) D('')
+                  }}
+                >
+                  +{fmt(deal.audience)} fans · {deal.cost ? '−' + money(deal.cost) : 'Gratuit'}
+                </button>
+                <p>La deuxième option rapporte aussi 4 points de réputation.</p>
+              </>
+            )}
+            {modal === 'help' && (
+              <>
+                <small>Beat Hunter · Guide</small>
+                <h2>À toi de jouer</h2>
+                <p>
+                  Tu diriges un label indépendant avec 500 000 € de départ. Clique sur son nom pour le
+                  personnaliser.
+                </p>
+                <h3>01 · Repère un talent</h3>
+                <p>
+                  Chaque écoute crée une nouvelle démo instrumentale selon le style de l’artiste. Appuie sur
+                  les flèches croisées pour la renouveler. Écoute les extraits, compare son potentiel et
+                  négocie sa prime contre une part des revenus.
+                </p>
+                <h3>02 · Crée un titre</h3>
+                <p>
+                  En studio, façonne ton beat. La tendance, la formation, le matériel et la promo influencent
+                  tes résultats.
+                </p>
+                <h3>03 · Développe ton public</h3>
+                <p>
+                  Joue des concerts et grimpe au classement. « Jour suivant » rend 30 d’énergie, distribue les
+                  revenus du catalogue et fait avancer les contrats. Le temps est sous ton contrôle.
+                </p>
+                <h3>04 · Joue en live</h3>
+                <p>
+                  Choisis Live Tour pour jouer sur huit scènes. Chaque étoile améliore les recettes des
+                  prochaines tournées. Les artistes débloquent aussi leur spécialité au niveau 2.
+                </p>
+                <button className="primary full" onClick={() => go('Missions')}>
+                  Voir les missions
+                </button>
+              </>
+            )}
+            {modal === 'release' && last && (
+              <div className="result">
+                <div className="vinyl">
+                  <Disc3 />
+                </div>
+                <small>
+                  {last.album ? 'Album · ' + releaseTracks.length + ' pistes' : 'Single'} en ligne
+                </small>
+                <h2>{last.name}</h2>
+                <div className="stats">
+                  <div>
+                    <small>Qualité</small>
+                    <b>{last.score}/100</b>
+                  </div>
+                  <div>
+                    <small>Écoutes</small>
+                    <b>{short(E.sum(releaseTracks.map((t) => t.streams)))}</b>
+                  </div>
+                  <div>
+                    <small>Recettes</small>
+                    <b>{money(E.sum(releaseTracks.map((t) => t.income)))}</b>
+                  </div>
+                </div>
+                <button
+                  className="primary full"
+                  onClick={() => {
+                    D('')
+                    listen(a, last)
+                  }}
+                >
+                  Écouter <Play />
+                </button>
+                <button className="secondary full" onClick={() => go('Live Tour')}>
+                  Jouer ce titre en live <Gamepad2 />
+                </button>
+                <button className="secondary full" onClick={() => openClip(last.id)}>
+                  Créer un clip <Film />
+                </button>
+              </div>
+            )}
+            {(modal === 'label' || modal === 'new') && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (!newName.trim()) return
+                  if (modal === 'new') loadSave(E.career(newName.trim(), mode))
+                  else {
+                    commit({ ...g, label: newName.trim() })
+                    D('')
+                  }
+                }}
+              >
+                <small>Identité du label</small>
+                <h2>{modal === 'label' ? 'Nom du label' : 'Nouvelle carrière'}</h2>
+                {modal === 'new' && (
+                  <>
+                    <select aria-label="Mode de jeu" value={mode} onChange={(e) => Mode(+e.target.value)}>
+                      {H.modes.map((n, i) => (
+                        <option key={i} value={i}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                    <p>{H.briefs[mode]}</p>
+                  </>
+                )}
+                <input
+                  maxLength={30}
+                  autoFocus
+                  placeholder="Nom du label"
+                  value={newName}
+                  onChange={(e) => N(e.target.value)}
+                />
+                <button className="primary full" disabled={!newName.trim()}>
+                  Valider <Check />
+                </button>
+              </form>
+            )}
+          </Modal>
+        </React.Fragment>
       )}
     </div>
   )

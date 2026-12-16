@@ -39,7 +39,14 @@ export const profiles = {
   Ambient: style(68, 90, 0.06, 'strings', 'soft', '08', 'c', '26ae', '08', '0369e'),
 }
 export type Style = keyof typeof profiles
-export type Beat = { bpm: number; rows: boolean[][]; key: number; style?: Style; seed?: number }
+export type Beat = {
+  duet?: number
+  bpm: number
+  rows: boolean[][]
+  key: number
+  style?: Style
+  seed?: number
+}
 const tags: [RegExp, Style][] = [
   [/drum *(?:&|and|n) *bass|dnb|jungle|breakcore/, 'Drum & Bass'],
   [/k[ -]?pop|k-electro|boy group|girl group/, 'K-Pop'],
@@ -190,6 +197,11 @@ export function arrangement(beat: Beat) {
     if (variation && bar % 4 === 3 && i >= 14) {
       add('snare', 0, 0.12, 0.19)
       if (p.kit === '808') add('hat', 0, 0.055, 0.12, step / 2)
+    }
+    if (beat.duet && lift && i % 4 === 2) {
+      const voices = ['guitar', 'keys', 'bell', 'organ'] as const
+      const accent = [0, 2, 4, 2, 0, 4, 2, 4][(beat.duet + Math.floor(i / 4) + bar) % 8]
+      add(voices[beat.duet % 4], root + 24 + interval(deg + accent), step * 1.9, 0.13)
     }
     if (active(3)) {
       const bass = root + base + (i % 8 >= 5 && p.kit !== '808' ? 7 : 0)

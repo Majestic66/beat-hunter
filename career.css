@@ -1,0 +1,256 @@
+.careerHub,
+.room2,
+.replies,
+.levels,
+.wax {
+  display: grid;
+  gap: 12px;
+}
+.careerHub {
+  grid-template-columns: 1.55fr 1fr 1fr;
+  margin: 14px 0;
+}
+.careerHub button,
+.replies button,
+.levels > div {
+  padding: 16px;
+  border: 1px solid #ffffff14;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  background: linear-gradient(115deg, #242033, #14151f);
+  min-width: 0;
+}
+.careerHub button:hover,
+.replies button:hover {
+  border-color: var(--violet);
+}
+.careerHub button:first-child {
+  background: linear-gradient(110deg, #352651, #191921);
+}
+.careerHub button > div,
+.letter article div {
+  min-width: 0;
+  flex: 1;
+}
+.careerHub strong,
+.community h3,
+.song2 strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.careerHub small,
+.letter small,
+.levels small,
+.wax small {
+  font-size: 10px;
+  display: block;
+  letter-spacing: 0.06em;
+  color: #c0b9d1;
+}
+.careerHub svg,
+.room2 svg,
+.letter article > svg {
+  color: var(--violet);
+  width: 21px;
+}
+.careerHub button > span,
+.crest,
+.letter article,
+.wax > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.careerHub button > span {
+  font-size: 12px;
+}
+.careerHub .crest {
+  font: italic 800 24px 'Barlow Condensed';
+  color: var(--accent);
+}
+.crest svg {
+  width: 26px;
+  height: 29px;
+}
+.careerHub b,
+.levels b {
+  background: #ceff6221;
+  color: var(--accent);
+  padding: 4px 8px;
+  border-radius: 9px;
+}
+.goalLine {
+  height: 4px;
+  background: #ffffff1a;
+  border-radius: 8px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+.goalLine i {
+  height: 100%;
+  display: block;
+  background: linear-gradient(90deg, #ae83ff, #edcfff);
+  transition: width 0.4s;
+}
+.community {
+  max-width: 760px;
+  margin: auto;
+}
+.community .row {
+  flex-wrap: wrap;
+}
+.letter {
+  margin: 14px 0;
+}
+.letter article {
+  gap: 14px;
+}
+.letter article .portrait {
+  width: 54px;
+  border-radius: 50%;
+}
+.letter p,
+.room2 p {
+  margin: 15px 0;
+  line-height: 1.65;
+}
+.letter p {
+  color: #e6e5f1;
+  font-size: 15px;
+}
+.letter b,
+.letter [aria-pressed='true'] {
+  color: var(--accent);
+}
+.replies,
+.room2,
+.levels {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 14px;
+}
+.replies button {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+}
+.replies span,
+.song2 span {
+  color: var(--violet);
+  font-size: 12px;
+}
+.levels > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 10px;
+  padding: 10px;
+  font-size: 12px;
+}
+.levels b {
+  grid-row: span 2;
+}
+.levels [data-up='false'] {
+  background: #ffffff04;
+  color: #aaa;
+}
+.levels [data-up='false'] b {
+  color: #bbb;
+  background: #ffffff09;
+}
+.wax {
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  gap: 18px 6px;
+  margin: 20px auto;
+}
+.wax > div {
+  flex-direction: column;
+  font-size: 12px;
+}
+.wax i {
+  width: 68px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #111 5%, var(--foil) 6% 21%, #15131f 22% 24%, transparent 25%),
+    repeating-radial-gradient(#0003 1px, transparent 2px 3px),
+    conic-gradient(var(--foil), white, #282738, var(--foil), white, #272331, var(--foil));
+  box-shadow: 0 3px 25px #0007;
+  transition: transform 0.6s;
+}
+.wax [data-up='false'] i {
+  filter: grayscale(1);
+  opacity: 0.36;
+}
+.wax i:hover {
+  transform: rotate(120deg);
+}
+.song2 {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  gap: 10px;
+}
+.song2 strong {
+  flex: 1;
+}
+.hero h2.later {
+  font-size: clamp(28px, 4vw, 58px);
+  max-width: 18ch;
+}
+.careerNotice {
+  margin: 12px 0;
+  background: #231f33;
+  padding: 12px 16px;
+  border-radius: 14px;
+  color: #dac6ff;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+}
+@media (max-width: 950px) {
+  .room2 {
+    grid-template-columns: 1fr;
+  }
+  .careerHub {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .careerHub button:first-child {
+    grid-column: span 2;
+  }
+  .careerHub button {
+    padding: 11px;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .careerHub button:last-child svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .replies {
+    grid-template-columns: 1fr;
+  }
+  .levels > div {
+    padding: 8px;
+    gap: 0 6px;
+    font-size: 11px;
+  }
+  .levels {
+    gap: 6px;
+  }
+  .hero h2.later {
+    font-size: 26px;
+  }
+  .careerHub .crest {
+    font-size: 20px;
+  }
+  .community .row h3 {
+    font-size: 16px;
+  }
+}

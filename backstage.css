@@ -1,0 +1,125 @@
+.bookingFeat,
+.guestRow,
+.clipLine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+.bookingFeat,
+.guestRow {
+  padding: 10px;
+  border-radius: 13px;
+  border: 1px solid #ffffff14;
+  margin: 7px 0;
+}
+.guestRow[aria-pressed='true'],
+.bookingFeat {
+  background: linear-gradient(115deg, #342551, #201d2d);
+  border-color: #b393ff69;
+  color: #decfff;
+}
+.bookingFeat svg:last-child,
+.clipLine button {
+  margin-left: auto;
+}
+.guestRow:hover,
+.bookingFeat:hover {
+  border-color: var(--violet);
+}
+.guestRow .portrait,
+.bookingFeat .portrait {
+  width: 44px;
+  border-radius: 10px;
+}
+.guestRow div:not(.portrait),
+.bookingFeat div:not(.portrait) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.guestRow b {
+  text-align: right;
+  font-size: 12px;
+  color: var(--accent);
+}
+.guestRow small {
+  display: block;
+  color: var(--grey);
+  margin-top: 4px;
+}
+.casting .guestRow p,
+.director .guestRow p,
+.bookingFeat p {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+.casting .switch,
+.director .switch {
+  margin: 14px 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.director .switch {
+  grid-template-columns: repeat(3, 1fr);
+}
+.casting .switch button,
+.director .switch button {
+  padding: 8px 2px;
+  font-size: 12px;
+}
+.casting .bio,
+.director .actions {
+  margin: 16px 0;
+}
+.director h2,
+.casting h2 {
+  padding-right: 30px;
+  overflow-wrap: anywhere;
+}
+.director canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16/9;
+  border-radius: 14px;
+  margin-top: 18px;
+}
+.director a {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+}
+.clipLine {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  padding: 0 0 12px;
+}
+.clipLine small {
+  font-size: 10px;
+  letter-spacing: 0;
+}
+.clipLine button {
+  font-size: 12px;
+}
+.recordRow {
+  border-bottom: 1px solid var(--line);
+}
+.recordRow .track {
+  border: 0;
+}
+@media (max-width: 410px) {
+  .casting .switch button {
+    font-size: 11px;
+  }
+  .guestRow {
+    gap: 7px;
+  }
+  .director .actions {
+    flex-wrap: wrap;
+  }
+  .guestRow .portrait {
+    width: 36px;
+  }
+}
