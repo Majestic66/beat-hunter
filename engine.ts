@@ -1,4 +1,5 @@
-import { Chat, freshChat, validChat } from './dialogue'
+import { Agenda, validAgenda, finishRequests, inviteRequests } from './initiatives'
+import { Chat, freshChat, validChat, expire, dailyVoices } from './dialogue'
 import * as L from './legacy'
 import * as Dyn from './dynasty'
 import * as V from './soul'
@@ -40,6 +41,7 @@ export type Track = {
 }
 type Booking = { artist: string; city: string; day: number; fee: number; income: number; crowd: number }
 export type Game = {
+  agenda?: Agenda
   chat?: Chat
   memories?: L.Memories
   dynasty?: Dyn.Dynasty
@@ -154,27 +156,81 @@ export const goals: [string, number, (g: Game) => number, number, string][] = [
 // Keep original mission keys stable across imported careers.
 const milestones: [string, number[], (g: Game) => number, string][] = [
   ['Artistes signés', [2, 4, 8], (g) => g.team.length, 'Explorer'],
-  ['Titres publiés', [3, 6, 12, 25, 50], (g) => g.tracks.length, 'Studio'],
-  ['Albums publiés', [1, 3, 6], (g) => g.tracks.filter((t) => t.album).length, 'Studio'],
-  ['Duos produits', [3, 7, 12], (g) => g.tracks.filter((t) => t.feat).length, 'Studio'],
+  ['Titres publiés', [5, 15, 35, 75, 150], (g) => g.tracks.length, 'Studio'],
+  ['Albums publiés', [2, 6, 15], (g) => g.tracks.filter((t) => t.album).length, 'Studio'],
+  ['Duos produits', [4, 12, 30], (g) => g.tracks.filter((t) => t.feat).length, 'Studio'],
   ['Pays représentés', [3, 6, 10], (g) => new Set(g.team.map((a) => a.country)).size, 'Explorer'],
   ['Étoiles en live', [1, 6, 12, 18, 24], stars, 'Live Tour'],
-  ['Concerts donnés', [5, 20, 40, 80], shows, 'Tournées'],
+  ['Concerts donnés', [6, 30, 75, 160], shows, 'Tournées'],
   ['Équipements acquis', [1, 3, 6], (g) => g.gear.length, 'Matériel'],
-  ['Fans du label', [50000, 150000, 500000, 1000000], fans, 'Tournées'],
-  ['Écoutes cumulées', [3000000, 10000000, 30000000], streams, 'Studio'],
+  ['Fans du label', [100000, 500000, 2000000, 5000000], fans, 'Tournées'],
+  ['Écoutes cumulées', [10000000, 50000000, 250000000], streams, 'Studio'],
   [
     'Niveau de ton meilleur artiste',
     [2, 4, 6],
     (g) => Math.max(0, ...g.team.map((a) => a.level)),
     'Artistes',
   ],
-  ['Disques d’or ou mieux', [1, 3], (g) => g.tracks.filter((t) => t.streams >= 1e6).length, 'Studio'],
+  ['Disques d’or ou mieux', [3, 15], (g) => g.tracks.filter((t) => t.streams >= 1e6).length, 'Studio'],
 ]
 for (let step = 0; step < 5; step++)
   for (const [name, targets, fn, page] of milestones) {
     const target = targets[step]
     if (target) goals.push([name + ' · ' + short(target), target, fn, 6000 * (step + 1), page])
+  }
+
+// Append only: original indices m0…m49 remain attached to their mission families.
+const endurance: typeof milestones = [
+  ['Demandes satisfaites', [5, 25, 75], (g) => g.agenda?.completed ?? 0, 'Messages'],
+  ['Promesses tenues après négociation', [3, 10, 30], (g) => g.agenda?.compromises ?? 0, 'Messages'],
+  [
+    'Artistes avec 85 de confiance ou plus',
+    [2, 5, 10],
+    (g) => g.team.filter((a) => W.trust(a) >= 85).length,
+    'Artistes',
+  ],
+  ['Clips publiés', [4, 18, 50], (g) => g.tracks.filter((t) => t.clip).length, 'Plateformes'],
+  [
+    'Jours distincts avec une sortie',
+    [10, 45, 120],
+    (g) => new Set(g.tracks.map((t) => t.day)).size,
+    'Studio',
+  ],
+  [
+    'Semaines distinctes avec une sortie',
+    [4, 12, 30],
+    (g) => new Set(g.tracks.map((t) => Math.floor((t.day - 1) / 7))).size,
+    'Studio',
+  ],
+  [
+    'Artistes ayant donné dix concerts',
+    [2, 5, 10],
+    (g) => g.team.filter((a) => a.shows >= 10).length,
+    'Tournées',
+  ],
+  [
+    'Invités différents sur tes titres',
+    [4, 12, 25],
+    (g) => new Set(g.tracks.filter((t) => t.feat).map((t) => t.feat)).size,
+    'Studio',
+  ],
+  [
+    'Artistes avec un album',
+    [2, 6, 12],
+    (g) => new Set(g.tracks.filter((t) => t.album).map((t) => t.artist)).size,
+    'Studio',
+  ],
+  [
+    'Artistes avec 100 000 fans',
+    [2, 6, 12],
+    (g) => g.team.filter((a) => a.fans >= 100000).length,
+    'Artistes',
+  ],
+]
+for (let step = 0; step < 3; step++)
+  for (const [name, targets, fn, page] of endurance) {
+    const n = targets[step]
+    goals.push([name + ' · ' + n, n, fn, [18000, 42000, 90000][step], page])
   }
 export function rankings(g: Game) {
   return [
@@ -522,6 +578,7 @@ export function book(g: Game, id: string, route: string[], n: number, ticket = 1
 }
 export function next(g: Game) {
   const opening = g.cash
+  finishRequests(g)
   H.finish(g)
   if (g.day === 100 && g.honors?.mode === 3) g.honors.score = fans(g) + Math.round(g.cash / 10) + g.rep * 100
   I.closeWeek(g)
@@ -529,6 +586,7 @@ export function next(g: Game) {
   Dyn.calendar(g)
   W.tick(g)
   Dyn.finance(g)
+  dailyVoices(g)
   I.newRelease(g)
   Social.follow(g)
   let revenue = 0
@@ -576,6 +634,7 @@ export function next(g: Game) {
   V.resolve(g)
   L.tick(g)
   V.deadline(g)
+  inviteRequests(g)
   H.unlock(g)
   g.history = [...g.history, g.cash].slice(-28)
   return (
@@ -680,6 +739,7 @@ export function restore(raw: any): Game {
           !old.training.every((n) => Number.isInteger(n) && n >= 0 && n <= 5))) ||
       (old.heritage !== undefined &&
         (!Array.isArray(old.heritage) || !old.heritage.every((t) => typeof t === 'string'))) ||
+      !validAgenda(old.agenda) ||
       !validChat(old.chat) ||
       !L.valid(old) ||
       !Dyn.valid(old.dynasty) ||
@@ -765,6 +825,7 @@ export function restore(raw: any): Game {
       old.chat = freshChat()
       if (old.journal?.cursor) old.chat.legacyOrder = true
     }
+    expire(old)
     return old
   }
   if (!Array.isArray(old.signedArtists) || !Number.isFinite(old.budget) || typeof old.labelName !== 'string')

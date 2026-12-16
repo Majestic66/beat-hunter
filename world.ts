@@ -1,4 +1,4 @@
-import { proposal, exchange } from './dialogue'
+import { proposal, exchange, expire } from './dialogue'
 import * as Dyn from './dynasty'
 import type { Game } from './engine'
 import type { Artist } from './roster'
@@ -14,8 +14,11 @@ export const titles = [
   'Empire international',
   'Légende musicale',
   'Icône mondiale',
+  'Dynastie musicale',
+  'Institution culturelle',
+  'Label éternel',
 ]
-export const gates = [0, 2, 5, 9, 14, 20, 27, 34, 42, 50]
+export const gates = [0, 2, 5, 9, 14, 20, 27, 34, 42, 50, 60, 70, 80]
 export const level = (g: Game) => gates.filter((x) => x <= g.goals.length).length
 export const discs = ['Bronze', 'Argent', 'Or', 'Platine', 'Diamant', 'Légendaire', 'Immortel']
 export const limits = [100000, 500000, 1e6, 5e6, 20e6, 1e8, 1e9]
@@ -149,6 +152,7 @@ export const recovery = (a: Artist) => ([1, 2, 5, 8].includes(index(a)) ? 30 : 2
 export function reply(g: Game, id: string, day: number, invest: boolean) {
   const m = g.world?.mail.find((m) => m.id === id && m.day === day)
   const a = g.team.find((a) => a.id === id)
+  if (day !== g.day) throw Error('Cette proposition a expiré.')
   if (!a || !m || m.answer || a.until < g.day)
     throw Error('Renouvelle le contrat ou vérifie la conversation.')
   if (invest) {
@@ -171,14 +175,18 @@ export function reply(g: Game, id: string, day: number, invest: boolean) {
   return m.answer
 }
 export function tick(g: Game) {
+  expire(g)
   const w = world(g)
   const active = g.team.filter((a) => a.until >= g.day)
   if (g.day >= g.chat.next && active.length) {
     const key = g.chat.seed + ':' + g.day
-    g.chat.next = g.day + 2 + (hash(key + 'delay') % 5)
-    const free = active.filter((a) => !w.mail.some((m) => !m.answer && m.id === a.id))
+    g.chat.next = g.day + 5 + (hash(key + 'delay') % 5)
+    const free = active.filter(
+      (a) =>
+        !g.agenda?.open.some((r) => r.artist === a.id) && !w.mail.some((m) => !m.answer && m.id === a.id),
+    )
     if (free.length && hash(key) % 4 !== 0) invite(g, free[hash(key + 'who') % free.length])
-    else exchange(g, active[hash(key + 'casual') % active.length])
+    else if (free.length) exchange(g, free[hash(key + 'casual') % free.length])
   }
   const i = (g.day - 2) % 5
   w.labels.forEach((l, j) => {

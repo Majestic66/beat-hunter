@@ -1,3 +1,6 @@
+import { discussRequest } from './initiatives'
+import { RequestCard } from './RequestView'
+import { nextStory } from './soul'
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, MessagesSquare, Send, Search, MicVocal, CheckCheck } from 'lucide-react'
 import type { PanelProps } from './IndustryView'
@@ -6,7 +9,7 @@ import { Story } from './SoulView'
 import { Echoes } from './LegacyStories'
 import { CommunityTools } from './SocialView'
 import { threads, unread, pressUnread, pressKey } from './threads'
-import { exchange } from './dialogue'
+import { exchange, talk, suggestions, manager } from './dialogue'
 import * as W from './world'
 import './inbox.css'
 export function Launcher({
@@ -56,7 +59,14 @@ export function Inbox({
       (!only || x.unread || x.id === id) &&
       [x.name, x.preview].join(' ').toLowerCase().includes(search.toLowerCase()),
   )
-  const active = a && a.until >= g.day,
+  const person = t?.role ? t : null
+  const [typing, typingFor] = useState(0)
+  useEffect(() => {
+    if (!typing) return
+    const timeout = setTimeout(() => typingFor(0), 650)
+    return () => clearTimeout(timeout)
+  }, [typing])
+  const active = person ? person.active : a && a.until >= g.day,
     txt = draft[id] || ''
   const mail =
     g.world?.mail
@@ -64,7 +74,7 @@ export function Inbox({
       .slice()
       .reverse() || []
   const history = g.chat.history.filter((m) => m.id === id)
-  const pending = mail.find((m) => !m.answer)
+  const pending = mail.find((m) => !m.answer && m.day === g.day)
   useEffect(() => {
     if (key && g.chat.seen[id] !== key)
       save((s) => {
@@ -73,15 +83,23 @@ export function Inbox({
   }, [id, key])
   useEffect(() => {
     const el = body.current
-    if (el) el.scrollTop = press ? 0 : el.scrollHeight
-  }, [id, key, history.length, pending?.day])
+    if (el) {
+      const choice = el.querySelector('.dmChoice')
+      el.scrollTop = press ? 0 : el.scrollHeight
+      if (!t?.request && choice && history.at(-1)?.day !== g.day)
+        el.scrollTop += choice.getBoundingClientRect().top - el.getBoundingClientRect().top - 10
+    }
+  }, [id, key, history.length, pending?.day, typing])
   function send(text: string) {
     if (!active || !text.trim()) return
-    save((s) => exchange(s, a, text))
+    typingFor(g.chat.seq + 1)
+    save((s) => {
+      if (!discussRequest(s, id, text)) a ? exchange(s, a, text) : talk(s, id, text)
+    })
     if (text === txt) set({ ...draft, [id]: '' })
   }
   return (
-    <div className={'dm ' + (a || press ? 'dmOpen' : '')}>
+    <div className={'dm ' + (t || press ? 'dmOpen' : '')}>
       <div className="dmList">
         <div className="dmControls">
           <label>
@@ -103,13 +121,23 @@ export function Inbox({
         </div>
         {visible.map((x) => (
           <button key={x.id} className="dmContact" aria-pressed={id === x.id} onClick={() => open(x.id)}>
-            {portrait(x.a)}
+            {x.a ? (
+              portrait(x.a)
+            ) : (
+              <span className="dmInitial">{x.id === manager ? 'IM' : x.name.slice(0, 2).toUpperCase()}</span>
+            )}
             <div>
               <strong>{x.name}</strong>
               <span>{x.preview}</span>
             </div>
             <small>
-              {x.day ? 'J' + x.day : ''}
+              {x.request ? (
+                <b className="rqDue">{x.request.phase === 'accepted' ? 'J' + x.request.due : '!'}</b>
+              ) : x.day ? (
+                'J' + x.day
+              ) : (
+                ''
+              )}
               {x.unread ? <i aria-label="Non lu" /> : x.pending ? ' •' : ''}
             </small>
           </button>
@@ -131,14 +159,14 @@ export function Inbox({
         {!visible.length && (
           <p>
             {search
-              ? 'Aucun artiste trouvé'
+              ? 'Aucun contact trouvé'
               : only
-                ? 'Tout est lu chez les artistes.'
+                ? 'Toutes les discussions sont lues.'
                 : 'Signe ton premier artiste pour discuter.'}
           </p>
         )}
       </div>
-      {!a && !press ? (
+      {!t && !press ? (
         <div className="dmEmpty">
           <MessagesSquare size={48} />
           <h3>Dans les coulisses</h3>
@@ -150,15 +178,27 @@ export function Inbox({
             <button aria-label="Retour aux discussions" onClick={() => open('')}>
               <ArrowLeft />
             </button>
-            {a ? portrait(a) : <MicVocal />}
+            {a ? (
+              portrait(a)
+            ) : person ? (
+              <span className="dmInitial">
+                {person.id === manager ? 'IM' : person.name.slice(0, 2).toUpperCase()}
+              </span>
+            ) : (
+              <MicVocal />
+            )}
             <div>
-              <strong>{a?.name || 'Presse & sponsors'}</strong>
+              <strong>{t?.name || 'Presse & sponsors'}</strong>
               <small>
                 {a
                   ? active
                     ? W.trait(a) + ' · ' + W.trust(a) + ' % de confiance'
                     : 'Contrat terminé'
-                  : 'Relations publiques'}
+                  : person
+                    ? person.active
+                      ? person.role
+                      : 'Activité suspendue'
+                    : 'Relations publiques'}
               </small>
             </div>
             {a && <button onClick={() => go('Artistes', id)}>Profil</button>}
@@ -170,7 +210,7 @@ export function Inbox({
               <>
                 {[
                   ...mail
-                    .filter((m) => m.answer || !active)
+                    .filter((m) => m.answer || !active || m.day !== g.day)
                     .map((m) => ({
                       day: m.day,
                       node: (
@@ -180,6 +220,45 @@ export function Inbox({
                         </>
                       ),
                     })),
+                  ...(pending
+                    ? [
+                        {
+                          day: g.day,
+                          node: a && active && pending && (
+                            <div className="dmChoice">
+                              <small>J{pending.day} · Dernier délai aujourd’hui</small>
+                              <p>{pending.question}</p>
+                              <button
+                                disabled={g.cash < 5000}
+                                onClick={() => act((s) => W.reply(s, id, pending.day, true))}
+                              >
+                                Financer · 5 000 € · +{W.audience(a)} fans
+                              </button>
+                              <button onClick={() => act((s) => W.reply(s, id, pending.day, false))}>
+                                Pause · +{Math.min(100 - a.energy, W.recovery(a))} énergie · +2 réputation
+                              </button>
+                            </div>
+                          ),
+                        },
+                      ]
+                    : []),
+                  ...(a &&
+                  (g.journal?.pending?.id === id ||
+                    g.journal?.entries?.some((x) => x.includes(a.name)) ||
+                    g.memories?.echoes.some((e) => e.artist === id && e.day <= g.day) ||
+                    nextStory(g)?.a.id === id)
+                    ? [
+                        {
+                          day: g.day,
+                          node: (
+                            <>
+                              {a && <Story g={g} go={go} act={act} portrait={portrait} contact={id} />}
+                              {a && <Echoes g={g} go={go} act={act} contact={id} />}
+                            </>
+                          ),
+                        },
+                      ]
+                    : []),
                   ...history.map((m) => ({
                     day: m.day,
                     node: (
@@ -189,7 +268,17 @@ export function Inbox({
                             {m.out} <CheckCheck size={14} />
                           </div>
                         )}
-                        {m.text && <div className="bubble">{m.text}</div>}
+                        {m.text && (
+                          <div className="bubble">
+                            {typing === m.n ? (
+                              <span role="status" className="dmTyping">
+                                En train d’écrire…
+                              </span>
+                            ) : (
+                              m.text
+                            )}
+                          </div>
+                        )}
                       </>
                     ),
                   })),
@@ -201,36 +290,26 @@ export function Inbox({
                       {x.node}
                     </React.Fragment>
                   ))}
-                <Story g={g} go={go} act={act} portrait={portrait} contact={id} />
-                <Echoes g={g} go={go} act={act} contact={id} />
-                {active && pending && (
-                  <div className="dmChoice">
-                    <small>J{pending.day} · Décision en attente</small>
-                    <p>{pending.question}</p>
-                    <button
-                      disabled={g.cash < 5000}
-                      onClick={() => act((s) => W.reply(s, id, pending.day, true))}
-                    >
-                      Financer · 5 000 € · +{W.audience(a)} fans
-                    </button>
-                    <button onClick={() => act((s) => W.reply(s, id, pending.day, false))}>
-                      Pause · +{Math.min(100 - a.energy, W.recovery(a))} énergie · +2 réputation
-                    </button>
-                  </div>
-                )}
+                {t?.request && <RequestCard g={g} r={t.request} go={go} act={act} />}
               </>
             )}
           </div>
           {active && (
             <div className="dmWrite">
-              <div>
-                {['La forme ?', 'Un feat ?', 'Idée de clip ?', 'Le studio ?', 'La scène ?', 'Bravo !'].map(
-                  (q) => (
-                    <button key={q} onClick={() => send(q)}>
-                      {q}
-                    </button>
-                  ),
-                )}
+              <div key={id + history.at(-1)?.n}>
+                {(t?.request
+                  ? [
+                      'Tu te souviens de la dernière fois ?',
+                      ...(t.request.phase === 'accepted'
+                        ? ['On en est où ?', 'Quel délai ?', 'Quel budget ?']
+                        : ['Pourquoi maintenant ?', 'Quel budget ?', 'Quel délai ?', 'Un autre plan ?']),
+                    ]
+                  : suggestions(g, id, a)
+                ).map((q) => (
+                  <button key={q} onClick={() => send(q)}>
+                    {q}
+                  </button>
+                ))}
               </div>
               <form
                 onSubmit={(e) => {

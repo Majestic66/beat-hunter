@@ -312,3 +312,109 @@ button.dmFloat:not([hidden]) {
 .dmHead small {
   text-transform: none;
 }
+.dm .dmInitial {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #524375, #302745);
+  color: #e5d7ff;
+  font-weight: 800;
+  font-size: 13px;
+  margin: 0;
+}
+.dmTyping {
+  font-style: italic;
+  color: var(--violet);
+  animation: dmBlink 0.6s ease infinite alternate;
+}
+@keyframes dmBlink {
+  to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dmTyping {
+    animation: none;
+  }
+}
+.rqCard,
+.rqOverview {
+  background: linear-gradient(125deg, #302743, #1b1b29);
+  border: 1px solid #b598ff4d;
+  border-radius: 20px;
+  padding: 16px;
+  margin: 12px 0;
+}
+.rqCard {
+  max-width: 480px;
+}
+.dm .rqCard small,
+.rqOverview small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #d4beff;
+  font-size: 12px;
+  font-weight: 750;
+}
+.rqCard h3 {
+  margin: 6px 0;
+  font-size: 18px;
+}
+.rqCard p,
+.rqOverview span {
+  display: block;
+  color: #cbc7dc;
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 4px 0;
+}
+.rqCard button {
+  background: #ffffff12;
+  padding: 9px 10px;
+  border-radius: 13px;
+  font-size: 12px;
+  min-height: 39px;
+}
+.rqCard > button {
+  width: 100%;
+  margin: 11px 0 7px;
+  background: var(--accent);
+  color: #14141a;
+}
+.rqCard > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rqCard > div button {
+  flex: auto;
+}
+.rqOverview button {
+  display: flex;
+  width: 100%;
+  gap: 9px;
+  justify-content: space-between;
+  text-align: left;
+  border-top: 1px solid #ffffff16;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.rqOverview button div {
+  flex: 1;
+}
+.rqOverview strong,
+.rqDue {
+  font-size: 12px;
+  color: var(--accent);
+}
+.rqDue {
+  display: block;
+  background: #ceff6220;
+  text-align: center;
+  padding: 4px 7px;
+  border-radius: 10px;
+}

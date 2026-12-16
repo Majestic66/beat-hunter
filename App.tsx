@@ -1,3 +1,4 @@
+import { RequestOverview } from './RequestView'
 import { threads } from './threads'
 import { Inbox, Launcher } from './Inbox'
 import { StudioLegacy } from './LegacyStories'
@@ -1199,7 +1200,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                     <button className="mission-tag" onClick={() => go('Missions')}>
                       <Target />{' '}
                       {goal
-                        ? 'Mission ' + String(mission + 1).padStart(2, '0') + ' / 50'
+                        ? 'Mission ' + String(mission + 1).padStart(2, '0') + ' / ' + goals.length
                         : 'Carrière accomplie'}
                     </button>
                     {mission < 9 ? (
@@ -1278,6 +1279,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                 {g.dynasty?.history[0]?.startsWith('J' + g.day + ' ·') && (
                   <p className="advice">{g.dynasty.history[0]}</p>
                 )}
+                <RequestOverview g={g} go={go} />
                 <Campaign g={g} act={act} go={go} />
 
                 <Hub g={g} go={go} />
@@ -2035,16 +2037,20 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
               <>
                 <Hub g={g} go={go} />
                 <div className="section-title">
-                  <h3>Objectifs · {g.goals.length}/50</h3>
+                  <h3>
+                    Objectifs · {g.goals.length}/{goals.length}
+                  </h3>
                   <select
                     aria-label="Filtrer les missions"
                     style={{ width: 'auto' }}
                     value={category}
                     onChange={(e) => showCategory(e.target.value)}
                   >
-                    {['Toutes', 'À réclamer', 'En cours', 'Terminées', 'Palmarès'].map((n) => (
-                      <option key={n}>{n}</option>
-                    ))}
+                    {['Toutes', 'À réclamer', 'En cours', 'Longue durée', 'Terminées', 'Palmarès'].map(
+                      (n) => (
+                        <option key={n}>{n}</option>
+                      ),
+                    )}
                   </select>
                 </div>
                 {category === 'Palmarès' ? (
@@ -2067,14 +2073,17 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                         const done = g.goals.includes('m' + i),
                           v = done ? total : Math.min(total, fn(g))
                         if (
-                          category !== 'Toutes' &&
-                          category !== (done ? 'Terminées' : ready(i) ? 'À réclamer' : 'En cours')
+                          category === 'Longue durée'
+                            ? i < 50
+                            : category !== 'Toutes' &&
+                              category !== (done ? 'Terminées' : ready(i) ? 'À réclamer' : 'En cours')
                         )
                           return null
                         return (
                           <section className="panel item" key={i}>
                             <small>
-                              Mission {String(i + 1).padStart(2, '0')} · +{money(prize)}
+                              {i >= 50 ? 'Longue durée' : 'Mission'} {String(i + 1).padStart(2, '0')} · +
+                              {money(prize)}
                             </small>
                             <h3>{name}</h3>
                             <div>

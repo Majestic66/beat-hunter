@@ -2,7 +2,7 @@ import { CommunityTools, Response } from './SocialView'
 import React, { useState } from 'react'
 import { Award, MessagesSquare, Radio, ArrowUpRight, Disc3, Heart, ChevronRight } from 'lucide-react'
 import * as W from './world'
-import { Game, fmt, short, money } from './engine'
+import { Game, fmt, short, money, goals } from './engine'
 import './career.css'
 type Props = {
   g: Game
@@ -14,7 +14,7 @@ import { unread } from './threads'
 export { unread }
 export function Hub({ g, go }: Pick<Props, 'g' | 'go'>) {
   const level = W.level(g),
-    limit = W.gates[level] || 50,
+    limit = W.gates[level] || goals.length,
     prev = W.gates[level - 1],
     waiting = unread(g)
   const post = g.world?.posts[0]
@@ -26,11 +26,16 @@ export function Hub({ g, go }: Pick<Props, 'g' | 'go'>) {
           {level}
         </span>
         <div>
-          <small>Prestige · {level}/10</small>
+          <small>
+            Prestige · {level}/{W.titles.length}
+          </small>
           <strong>{W.titles[level - 1]}</strong>
           <div className="goalLine">
             <i
-              style={{ width: (level === 10 ? 100 : (100 * (g.goals.length - prev)) / (limit - prev)) + '%' }}
+              style={{
+                width:
+                  (level === W.titles.length ? 100 : (100 * (g.goals.length - prev)) / (limit - prev)) + '%',
+              }}
             />
           </div>
         </div>
@@ -200,8 +205,8 @@ export function TrophyRoom({ g, go }: Pick<Props, 'g' | 'go'>) {
           <Award />
         </div>
         <p>
-          Missions validées · {g.goals.length} sur 50 · +{((l - 1) * 0.5).toLocaleString('fr-FR')} en
-          production
+          Missions validées · {g.goals.length} sur {goals.length} · +{((l - 1) * 0.5).toLocaleString('fr-FR')}{' '}
+          en production
         </p>
         <div className="levels">
           {W.titles.map((name, i) => (

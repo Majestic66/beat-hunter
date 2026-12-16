@@ -9,9 +9,11 @@ function start() {
   E.sign(g, a, a.requestedRoyalty, 30, a.requestedAdvance)
   return g
 }
-it('keeps 50 unique goals with 10 reachable ranks', () => {
-  expect(E.goals).toHaveLength(50)
-  expect(new Set(E.goals.map((t) => t[0])).size).toBe(50)
+it('keeps 80 unique goals with 13 reachable ranks', () => {
+  expect(E.goals).toHaveLength(80)
+  expect(new Set(E.goals.map((t) => t[0])).size).toBe(80)
+  expect(W.gates.at(-1)).toBe(E.goals.length)
+  expect(W.titles.length).toBe(W.gates.length)
   const g = E.fresh()
   W.gates.forEach((value, i) => {
     g.goals = E.goals.slice(0, value).map((_, k) => 'm' + k)
