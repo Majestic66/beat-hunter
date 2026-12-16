@@ -1257,7 +1257,7 @@ dialog::backdrop,
     background: #ffffff12;
     color: white;
   }
-  .primary:hover:not(:disabled),
+  .primary:hover:not(:disabled, .rhythm .primary),
   .listen:hover {
     background: #dfff94;
     box-shadow: 0 4px 26px #ceff622f;
@@ -1944,5 +1944,47 @@ dialog::backdrop,
   }
   .cards:not(.picks) .photo-name i {
     margin: 0 2px;
+  }
+}
+.atlas.press img {
+  width: 400%;
+  height: 300%;
+}
+nav button .liveBadge {
+  margin: 0 0 0 auto;
+  letter-spacing: 0;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 10px;
+  background: #cda8ff21;
+  color: #d4beff;
+}
+@media (max-width: 580px) {
+  .filters select:nth-of-type(3) {
+    font-size: 12px;
+  }
+  .filters + .row {
+    gap: 4px;
+  }
+  .filters + .row button,
+  .filters + .row p {
+    font-size: 11px;
+  }
+  .photo-name h3 {
+    line-height: 1.04;
+  }
+  .photo-name span.style-name {
+    white-space: normal;
+  }
+}
+@media (max-width: 340px) {
+  .filters + .row button,
+  .filters + .row p {
+    font-size: 10px;
+  }
+}
+@media (max-width: 580px) {
+  .filters .secondary {
+    grid-column: span 2;
   }
 }

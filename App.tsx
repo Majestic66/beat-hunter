@@ -54,6 +54,10 @@ import { Game, Track, fmt, money, short, active, goals, addLog, fans, streams, s
 import * as audio from './sound'
 import { Beat, beatFor } from './sound'
 import './game.css'
+import { TicketLink, LiveTour } from './LiveTour'
+import { identity, signatures, stars } from './live'
+import { edition } from './edition'
+import { Sparkles, LockKeyhole, Music, Orbit } from 'lucide-react'
 
 const pages = [
   ['Accueil', LayoutGrid],
@@ -61,6 +65,7 @@ const pages = [
   ['Artistes', MicVocal],
   ['Studio', AudioLines],
   ['Tournées', Ticket],
+  ['Live Tour', Orbit],
   ['Matériel', ShoppingBag],
   ['Missions', Target],
   ['Classement', Trophy],
@@ -89,15 +94,44 @@ const uid = (s: string) =>
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+const revised = new Map(edition.map((id, i) => [id, i]))
+const headliners = artists.slice(0, 12)
+const collection = [
+  ...headliners,
+  ...artists
+    .slice(12)
+    .filter((t) => revised.has(t.id))
+    .sort((a, b) => hash('lineup' + a.id) - hash('lineup' + b.id)),
+]
+const vault = artists.filter((t) => !revised.has(t.id) && t.portrait == null)
 const tiles = new Map(portraitIds.map((id, i) => [id, i]))
 const byName = new Map(artists.map((a) => [a.name, a]))
 function Portrait({ a }: { a: Artist }) {
   const canonical = byName.get(a.name) || a
-  const [failed, set] = useState('')
+  const [failed, set] = useState<string[]>([])
+  const fail = (url: string) => set((current) => [...current, url])
+  const hq = revised.get(canonical.id)
+  if (hq !== undefined) {
+    const src = '/art/press-' + Math.floor(hq / 12) + '.webp'
+    if (!failed.includes(src))
+      return (
+        <div className="portrait atlas press">
+          <img
+            src={src}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            alt=""
+            style={{ left: -100 * (hq % 4) + '%', top: -100 * (Math.floor(hq / 4) % 3) + '%' }}
+            onError={() => fail(src)}
+          />
+        </div>
+      )
+  }
   const index = tiles.get(canonical.id)
   if (index !== undefined) {
     const url = '/art/faces-' + Math.floor(index / 24) + '.webp'
-    if (failed !== url)
+    if (!failed.includes(url))
       return (
         <div className="portrait atlas">
           <img
@@ -107,18 +141,18 @@ function Portrait({ a }: { a: Artist }) {
             draggable={false}
             src={url}
             style={{ left: -100 * (index % 6) + '%', top: -100 * (Math.floor(index / 6) % 4) + '%' }}
-            onError={() => set(url)}
+            onError={() => fail(url)}
           />
         </div>
       )
   }
-  if (canonical.avatar?.startsWith('/artist-photos/') && failed !== canonical.avatar)
+  if (canonical.avatar?.startsWith('/artist-photos/') && !failed.includes(canonical.avatar))
     return (
       <img
         className="portrait"
         src={canonical.avatar}
         loading="lazy"
-        onError={() => set(canonical.avatar)}
+        onError={() => fail(canonical.avatar)}
         alt=""
       />
     )
@@ -127,10 +161,30 @@ function Portrait({ a }: { a: Artist }) {
     <div
       className="portrait"
       style={{
-        backgroundImage: 'url(/art/roster.webp)',
+        backgroundImage: 'url(/art/headliners.webp)',
         backgroundPosition: ((n % 4) * 100) / 3 + '% ' + Math.floor(n / 4) * 50 + '%',
       }}
     />
+  )
+}
+function Specialty({ a, prospect = false }: { a: Artist; prospect?: boolean }) {
+  const special = signatures[identity(a)]
+  const locked = a.level < 2
+  return (
+    <div className="specialty" style={{ '--trait': special.color } as React.CSSProperties}>
+      {locked ? <LockKeyhole /> : <Sparkles />}
+      <div>
+        <small>
+          {locked ? 'Au niveau 2' : 'Spécialité active'} · <b>{special.name}</b>
+        </small>
+        <p>{special.desc}</p>
+        {!prospect && locked && (
+          <div className="traitLegend">
+            {a.experience || 0} / 100 XP · Entraîne cet artiste ou publie un titre.
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 function Meter({ v, max = 100 }: { v: number; max?: number }) {
@@ -203,6 +257,7 @@ function Contract({ a, act, g, close, demo }: any) {
           </div>
         ))}
       </div>
+      <Specialty a={a} prospect />
       <h3>Négocier le contrat</h3>
       <div className="row">
         <span>Durée</span>
@@ -382,17 +437,25 @@ function App() {
   const beat =
     pattern ||
     (a ? demos.current.get(a.id) || beatFor(a.name, a.genre, a.bio, a.country) : beatFor('intro', 'Pop'))
-  const free = artists.filter((t) => !g.team.some((b) => b.name === t.name))
+  const [extended, setExtended] = useState(false)
+  const [special, filterSpecial] = useState('')
+  const signedNames = new Set(g.team.map((a) => a.name))
+  const listed = collection.filter((t) => !signedNames.has(t.name))
+  const free = [
+    ...listed,
+    ...vault.filter((t) => (extended || g.likes.includes(t.id)) && !signedNames.has(t.name)),
+  ]
   const options = free.filter(
     (t) =>
       (!market || t.country === market) &&
+      (!special || signatures[identity(t)].name === special) &&
       (!genre || genre === t.genre) &&
       (!liked || g.likes.includes(t.id)) &&
       uid(t.name + ' ' + t.bio + ' ' + t.genre + ' ' + t.country).includes(uid(needle)),
   )
   if (sort === 'Potentiel') options.sort((a, b) => b.potential - a.potential)
   if (sort === 'Prime') options.sort((a, b) => a.requestedAdvance - b.requestedAdvance)
-  const pool = free
+  const pool = listed.length ? listed : free
   const picks = Array.from(
     { length: Math.min(pool.length, 4) },
     (_, i) => pool[(i + offset + 4 * (g.day - 1)) % pool.length],
@@ -425,7 +488,11 @@ function App() {
   function act(fn: (s: Game) => string) {
     const next = structuredClone(current.current)
     try {
-      const text = fn(next)
+      let text = fn(next)
+      const unlocked = next.team.find(
+        (a) => a.level >= 2 && current.current.team.some((t) => t.id === a.id && t.level < 2),
+      )
+      if (unlocked) text += ' · Atout débloqué · ' + signatures[identity(unlocked)].name
       addLog(next, text)
       commit(next)
       status(text)
@@ -536,7 +603,7 @@ function App() {
   function go(name: string, id?: string) {
     if (id) select(id)
     if (name !== 'Studio' && playing?.id === 'studio') stop()
-    if (name === 'Défi rythme') stop()
+    if (name === 'Défi rythme' || name === 'Live Tour') stop()
     if (name !== page) T('')
     P(name)
     M(false)
@@ -551,6 +618,8 @@ function App() {
     L(false)
     Limit(12)
     Sort('Sélection')
+    filterSpecial('')
+    setExtended(false)
     go('Explorer')
   }
   function sheet(t: Artist) {
@@ -670,8 +739,8 @@ function App() {
     <nav>
       {pages.map(([name, Icon], i) => (
         <React.Fragment key={name}>
-          {[0, 5, 10].includes(i) && (
-            <small>{i === 0 ? 'Mon label' : i === 5 ? 'Progression' : 'Système'}</small>
+          {[0, 6, 11].includes(i) && (
+            <small>{i === 0 ? 'Mon label' : i === 6 ? 'Progression' : 'Système'}</small>
           )}
           <button
             aria-current={page === name ? 'page' : undefined}
@@ -679,6 +748,7 @@ function App() {
           >
             <Icon />
             {name}
+            {name === 'Live Tour' && <small className="liveBadge">{stars(g)}/24</small>}
             {name === 'Missions' && goals.some((_, k) => ready(k) && !g.goals.includes('m' + k)) && <i />}
           </button>
         </React.Fragment>
@@ -960,6 +1030,7 @@ function App() {
                     {E.trend(g)}
                   </div>
                 </section>
+                <TicketLink g={g} go={go} />
                 {deal && (
                   <button className="opportunity" onClick={() => D('deal')}>
                     <Radio /> {deal.title} <ArrowRight />
@@ -996,6 +1067,7 @@ function App() {
                 </div>
               </>
             )}
+            {page === 'Live Tour' && <LiveTour g={g} act={act} go={go} />}
             {page === 'Explorer' && (
               <>
                 <div className="filters">
@@ -1021,6 +1093,16 @@ function App() {
                       <option key={c}>{c}</option>
                     ))}
                   </select>
+                  <select
+                    aria-label="Spécialité"
+                    value={special}
+                    onChange={(e) => filterSpecial(e.target.value)}
+                  >
+                    <option value="">Tous les atouts</option>
+                    {signatures.map((s) => (
+                      <option key={s.name}>{s.name}</option>
+                    ))}
+                  </select>
                   <select aria-label="Trier" value={sort} onChange={(e) => Sort(e.target.value)}>
                     <option>Sélection</option>
                     <option>Potentiel</option>
@@ -1032,7 +1114,17 @@ function App() {
                   </button>
                 </div>
                 <div className="row">
-                  <p>{options.length} talents disponibles</p>
+                  <p>{options.length} talents</p>
+                  <button
+                    className="link"
+                    aria-pressed={extended}
+                    onClick={() => {
+                      setExtended(!extended)
+                      Limit(12)
+                    }}
+                  >
+                    {extended ? 'Masquer les archives' : 'Inclure les archives'}
+                  </button>
                   <button className="link" onClick={explore}>
                     Réinitialiser
                   </button>
@@ -1075,6 +1167,7 @@ function App() {
                         </div>
                       </div>
                       {preview(a)}
+                      <Specialty a={a} />
                       <div className="stats">
                         <div>
                           <small>Fans</small>
@@ -1776,6 +1869,11 @@ function App() {
                 Joue des concerts et grimpe au classement. « Jour suivant » rend 30 d’énergie, distribue les
                 revenus du catalogue et fait avancer les contrats. Le temps est sous ton contrôle.
               </p>
+              <h3>04 · Joue en live</h3>
+              <p>
+                Choisis Live Tour pour jouer sur huit scènes. Chaque étoile améliore les recettes des
+                prochaines tournées. Les artistes débloquent aussi leur spécialité au niveau 2.
+              </p>
               <button className="primary full" onClick={() => go('Missions')}>
                 Voir les missions
               </button>
@@ -1810,6 +1908,9 @@ function App() {
                 }}
               >
                 Écouter <Play />
+              </button>
+              <button className="secondary full" onClick={() => go('Live Tour')}>
+                Jouer ce titre en live <Gamepad2 />
               </button>
             </div>
           )}

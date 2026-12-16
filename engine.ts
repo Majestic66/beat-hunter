@@ -1,3 +1,4 @@
+import { gift, stars, validScores } from './live'
 import { Artist, artists, skills, countries, markets } from './roster'
 import { Beat, beatFor } from './sound'
 import { INITIAL_BUDGET, INITIAL_REPUTATION } from './constants'
@@ -24,6 +25,7 @@ export type Track = {
 type Booking = { artist: string; city: string; day: number; fee: number; income: number; crowd: number }
 export type Game = {
   version: 2
+  live?: number[]
   label: string
   day: number
   cash: number
@@ -169,7 +171,11 @@ export function train(g: Game, id: string, n: number) {
   pay(g, price)
   Object.assign(
     a,
-    addSkillXPWithReport(a, skills[n], (40 + skill(a, n) * 30) * (g.gear.includes('academy') ? 2 : 1)).artist,
+    addSkillXPWithReport(
+      a,
+      skills[n],
+      (40 + skill(a, n) * 30) * ((g.gear.includes('academy') ? 2 : 1) * (gift(a, 5) ? 2 : 1)),
+    ).artist,
   )
   xp(a, 40)
   return a.name + ' · Entraînement terminé · −' + money(price)
@@ -206,6 +212,7 @@ export function publish(
     (g.gear.includes('mic') ? 8 : 0) +
     (trend(g) === a.genre ? 9 : 0) +
     (feat ? 7 : 0) +
+    (gift(a, 1) ? 5 : 0) +
     (density >= 12 && density <= 48 ? 5 : 0) +
     Math.floor(Math.random() * 14)
   const score = Math.min(100, Math.round(quality))
@@ -214,6 +221,7 @@ export function publish(
   const listens = Math.round(
     (Math.sqrt(a.fans) * 490 + Math.sqrt(feat?.fans || 0) * 260 + score ** 2 * 10) *
       reach *
+      (gift(a, 2) ? 1.2 : 1) *
       (album ? 3.4 : 1),
   )
   const share = 1 - (a.currentContract.royalty + (feat?.currentContract.royalty || 0)) / 100
@@ -235,7 +243,8 @@ export function publish(
   earn(g, income)
   g.promo = 0
   g.rep += Math.ceil(score / 17)
-  a.fans += Math.round(listens * 0.036)
+  const boost = feat && (gift(a, 3) || gift(feat, 3)) ? 1.4 : 1
+  a.fans += Math.round(listens * 0.036 * boost)
   a.totalRevenue = (a.totalRevenue || 0) + income
   Object.assign(
     a,
@@ -244,7 +253,7 @@ export function publish(
   )
   xp(a, album ? 160 : 85)
   if (feat) {
-    feat.fans += Math.round(listens * 0.018)
+    feat.fans += Math.round(listens * 0.018 * boost)
     xp(feat, 55)
   }
   return title + ' · ' + fmt(listens) + ' écoutes · +' + money(income)
@@ -274,7 +283,17 @@ export function quote(g: Game, a: Artist, n: number) {
       v.cap,
       Math.round((a.fans * 0.12 + skill(a, 2) * 100 + a.charisma * 1.6) * (1 + skill(a, 4) * 0.03)),
     )
-  return { ...v, crowd, income: Math.round(crowd * v.price * (g.gear.includes('light') ? 1.25 : 1)) }
+  return {
+    ...v,
+    crowd,
+    income: Math.round(
+      crowd *
+        v.price *
+        (g.gear.includes('light') ? 1.25 : 1) *
+        (gift(a, 0) ? 1.15 : 1) *
+        (1 + stars(g) / 100),
+    ),
+  }
 }
 export function book(g: Game, id: string, route: string[], n: number) {
   const a = get(g, id),
@@ -299,7 +318,7 @@ export function next(g: Game) {
   g.day++
   let revenue = 0
   for (const a of g.team) {
-    a.energy = Math.min(100, a.energy + (g.gear.includes('room') ? 45 : 30))
+    a.energy = Math.min(100, a.energy + (g.gear.includes('room') ? 45 : 30) + (gift(a, 4) ? 12 : 0))
     if (!active(g, a)) a.currentContract.status = 'expired'
   }
   for (const t of g.tracks) {
@@ -397,6 +416,7 @@ export function restore(raw: any): Game {
       !['team', 'tracks', 'gear', 'history', 'bookings', 'goals', 'likes', 'log', 'events'].every((k) =>
         Array.isArray(old[k]),
       ) ||
+      !validScores(old.live) ||
       !old.history.every(Number.isFinite) ||
       old.history.length > 28 ||
       !old.log.every((l: any) => typeof l === 'string') ||
