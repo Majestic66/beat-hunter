@@ -1,3 +1,4 @@
+import { recordChoice } from './dialogue'
 import { memory } from './legacy'
 import { alternatives } from './episodes'
 import { cases, themes, endings } from './episodes'
@@ -122,7 +123,10 @@ export function nextStory(g: Game) {
 
   if (g.day < 2 || g.day < (g.journal?.last || -2) + 2) return
   const cursor = g.journal?.cursor ?? 0
-  const episode = (cursor * 37 + (g.journal?.seed ?? hash(g.label) % 150)) % 150
+  const episode =
+    (cursor * (g.chat.legacyOrder ? 37 : [37, 43, 47, 53, 59, 61, 67, 71][hash(g.chat.seed + 'step') % 8]) +
+      (g.journal?.seed ?? hash(g.chat.seed) % 150)) %
+    150
   const k = episode % 10
   return {
     a,
@@ -169,7 +173,8 @@ export function answer(g: Game, bold: boolean) {
   if (!item) throw Error('Conversation terminée.')
   const { a, k } = item
   if (!bold) S.pay(g, 1500)
-  journal(g).seed ??= hash(g.label) % 150
+  recordChoice(g, a.id, item.lines[1], bold ? item.lines[2] : item.lines[5])
+  journal(g).seed ??= hash(g.chat.seed) % 150
   journal(g).pending = { episode: item.episode, id: a.id, k, due: g.day + 3, base: metric(g, a.id, k), bold }
   return a.name + ' · rendez-vous J' + (g.day + 3)
 }

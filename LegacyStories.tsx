@@ -3,11 +3,11 @@ import * as L from './legacy'
 import * as D from './dynasty'
 import { themes } from './episodes'
 import type { PanelProps } from './IndustryView'
-export function Echoes({ g, act, go }: PanelProps) {
+export function Echoes({ g, act, go, contact }: PanelProps & { contact: string }) {
   return (
     <>
       {g.memories?.echoes
-        .filter((e) => e.day <= g.day)
+        .filter((e) => e.artist === contact && e.day <= g.day)
         .map((e) => {
           const a = g.team.find((t) => t.id === e.artist)
           return (

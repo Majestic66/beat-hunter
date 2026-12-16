@@ -10,7 +10,8 @@ type Props = {
   act: (fn: (g: Game) => string) => boolean
   portrait: (a: Game['team'][number]) => React.ReactNode
 }
-export const unread = (g: Game) => g.world?.mail.filter((m) => !m.answer).length || 0
+import { unread } from './threads'
+export { unread }
 export function Hub({ g, go }: Pick<Props, 'g' | 'go'>) {
   const level = W.level(g),
     limit = W.gates[level] || 50,

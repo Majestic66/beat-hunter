@@ -1,3 +1,4 @@
+import { Chat, freshChat, validChat } from './dialogue'
 import * as L from './legacy'
 import * as Dyn from './dynasty'
 import * as V from './soul'
@@ -39,6 +40,7 @@ export type Track = {
 }
 type Booking = { artist: string; city: string; day: number; fee: number; income: number; crowd: number }
 export type Game = {
+  chat?: Chat
   memories?: L.Memories
   dynasty?: Dyn.Dynasty
   heritage?: string[]
@@ -71,6 +73,7 @@ export type Game = {
   promo: number
 }
 export const fresh = (label = 'Empire Records'): Game => ({
+  chat: freshChat(),
   version: 2,
   label,
   day: 1,
@@ -677,6 +680,7 @@ export function restore(raw: any): Game {
           !old.training.every((n) => Number.isInteger(n) && n >= 0 && n <= 5))) ||
       (old.heritage !== undefined &&
         (!Array.isArray(old.heritage) || !old.heritage.every((t) => typeof t === 'string'))) ||
+      !validChat(old.chat) ||
       !L.valid(old) ||
       !Dyn.valid(old.dynasty) ||
       !Business.valid(old.empire) ||
@@ -757,6 +761,10 @@ export function restore(raw: any): Game {
       )
     )
       throw Error('Partie incomplète.')
+    if (!old.chat) {
+      old.chat = freshChat()
+      if (old.journal?.cursor) old.chat.legacyOrder = true
+    }
     return old
   }
   if (!Array.isArray(old.signedArtists) || !Number.isFinite(old.budget) || typeof old.labelName !== 'string')

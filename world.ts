@@ -1,3 +1,4 @@
+import { proposal, exchange } from './dialogue'
 import * as Dyn from './dynasty'
 import type { Game } from './engine'
 import type { Artist } from './roster'
@@ -139,20 +140,8 @@ export function post(g: Game, name: string, text: string, id?: string) {
 export function invite(g: Game, a: Artist) {
   const w = world(g)
   if (w.mail.some((m) => m.id === a.id && (!m.answer || m.day === g.day))) return
-  const previous = w.mail.find((m) => m.id === a.id)
-  const choices = [
-    prompts[index(a)],
-    'Je voudrais réunir les fans pour une écoute en avant-première.',
-    'On filme les coulisses de ma prochaine session ?',
-    'Et si on faisait une version acoustique pour la radio ?',
-    'J’aimerais tester un spectacle avec des danseurs.',
-  ]
-  const options = choices.filter((t) => t !== previous?.question)
-  w.mail.unshift({
-    day: g.day,
-    id: a.id,
-    question: previous ? options[hash(a.id + g.day) % options.length] : choices[0],
-  })
+  w.mail.unshift({ day: g.day, id: a.id, question: proposal(g, a, prompts[index(a)]) })
+  if (!g.chat.next) g.chat.next = g.day + 2 + (hash(g.chat.seed) % 5)
   w.mail = w.mail.filter((m, i) => !m.answer || i < 40)
 }
 export const audience = (a: Artist) => 600 + trust(a) * 10 + ([0, 6, 7, 9].includes(index(a)) ? 600 : 0)
@@ -178,14 +167,18 @@ export function reply(g: Game, id: string, day: number, invest: boolean) {
     a.relationship = Math.min(100, trust(a) + 4)
     m.answer = 'Pause accordée · +' + energy + ' énergie · +2 réputation'
   }
+  exchange(g, a, invest ? 'Je finance le projet !' : 'On prend une pause.', m.answer)
   return m.answer
 }
 export function tick(g: Game) {
   const w = world(g)
   const active = g.team.filter((a) => a.until >= g.day)
-  if ((g.day % 4 === 0 || !w.mail.length) && active.length) {
+  if (g.day >= g.chat.next && active.length) {
+    const key = g.chat.seed + ':' + g.day
+    g.chat.next = g.day + 2 + (hash(key + 'delay') % 5)
     const free = active.filter((a) => !w.mail.some((m) => !m.answer && m.id === a.id))
-    if (free.length) invite(g, free[Math.floor(Math.random() * free.length)])
+    if (free.length && hash(key) % 4 !== 0) invite(g, free[hash(key + 'who') % free.length])
+    else exchange(g, active[hash(key + 'casual') % active.length])
   }
   const i = (g.day - 2) % 5
   w.labels.forEach((l, j) => {

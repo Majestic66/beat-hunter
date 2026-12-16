@@ -1,0 +1,258 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, MessagesSquare, Send, Search, MicVocal, CheckCheck } from 'lucide-react'
+import type { PanelProps } from './IndustryView'
+import type { Game } from './engine'
+import { Story } from './SoulView'
+import { Echoes } from './LegacyStories'
+import { CommunityTools } from './SocialView'
+import { threads, unread, pressUnread, pressKey } from './threads'
+import { exchange } from './dialogue'
+import * as W from './world'
+import './inbox.css'
+export function Launcher({
+  g,
+  page,
+  go,
+  mobile = false,
+}: Pick<PanelProps, 'g' | 'go'> & { page: string; mobile?: boolean }) {
+  const n = unread(g)
+  return (
+    <button
+      className={mobile ? 'dmTab' : 'dmFloat'}
+      hidden={!mobile && page === 'Messages'}
+      aria-current={page === 'Messages' ? 'page' : undefined}
+      onClick={() => go('Messages')}
+    >
+      <MessagesSquare />
+      Messages<span aria-live="polite">{n > 0 && <b>{n}</b>}</span>
+    </button>
+  )
+}
+export function Inbox({
+  g,
+  go,
+  act,
+  id,
+  open,
+  portrait,
+  save,
+}: PanelProps & {
+  id: string
+  open: (x: string) => void
+  portrait: (a: Game['team'][number]) => React.ReactNode
+  save: (fn: (s: Game) => void) => void
+}) {
+  const [search, setSearch] = useState(''),
+    [only, filter] = useState(false),
+    [draft, set] = useState<Record<string, string>>({})
+  const list = threads(g),
+    t = list.find((x) => x.id === id),
+    a = t?.a,
+    press = id === 'press',
+    key = press ? pressKey(g) : t?.key,
+    body = useRef<HTMLDivElement>(null)
+  const visible = list.filter(
+    (x) =>
+      (!only || x.unread || x.id === id) &&
+      [x.name, x.preview].join(' ').toLowerCase().includes(search.toLowerCase()),
+  )
+  const active = a && a.until >= g.day,
+    txt = draft[id] || ''
+  const mail =
+    g.world?.mail
+      .filter((m) => m.id === id)
+      .slice()
+      .reverse() || []
+  const history = g.chat.history.filter((m) => m.id === id)
+  const pending = mail.find((m) => !m.answer)
+  useEffect(() => {
+    if (key && g.chat.seen[id] !== key)
+      save((s) => {
+        s.chat.seen[id] = key
+      })
+  }, [id, key])
+  useEffect(() => {
+    const el = body.current
+    if (el) el.scrollTop = press ? 0 : el.scrollHeight
+  }, [id, key, history.length, pending?.day])
+  function send(text: string) {
+    if (!active || !text.trim()) return
+    save((s) => exchange(s, a, text))
+    if (text === txt) set({ ...draft, [id]: '' })
+  }
+  return (
+    <div className={'dm ' + (a || press ? 'dmOpen' : '')}>
+      <div className="dmList">
+        <div className="dmControls">
+          <label>
+            <Search size={16} />
+            <input
+              aria-label="Rechercher une discussion"
+              placeholder="Rechercher…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <div>
+            {['Toutes', 'Non lues'].map((l, i) => (
+              <button key={l} aria-pressed={only === !!i} onClick={() => filter(!!i)}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+        {visible.map((x) => (
+          <button key={x.id} className="dmContact" aria-pressed={id === x.id} onClick={() => open(x.id)}>
+            {portrait(x.a)}
+            <div>
+              <strong>{x.name}</strong>
+              <span>{x.preview}</span>
+            </div>
+            <small>
+              {x.day ? 'J' + x.day : ''}
+              {x.unread ? <i aria-label="Non lu" /> : x.pending ? ' •' : ''}
+            </small>
+          </button>
+        ))}
+        {(!only || pressUnread(g) || press) && 'presse & sponsors'.includes(search.toLowerCase()) && (
+          <button className="dmContact" aria-pressed={press} onClick={() => open('press')}>
+            <MicVocal />
+            <div>
+              <strong>Presse & sponsors</strong>
+              <span>Interview · Semaine {pressKey(g)}</span>
+            </div>
+            {pressUnread(g) && (
+              <small>
+                <i aria-label="Non lu" />
+              </small>
+            )}
+          </button>
+        )}
+        {!visible.length && (
+          <p>
+            {search
+              ? 'Aucun artiste trouvé'
+              : only
+                ? 'Tout est lu chez les artistes.'
+                : 'Signe ton premier artiste pour discuter.'}
+          </p>
+        )}
+      </div>
+      {!a && !press ? (
+        <div className="dmEmpty">
+          <MessagesSquare size={48} />
+          <h3>Dans les coulisses</h3>
+          <p>Choisis une discussion pour lire tes messages.</p>
+        </div>
+      ) : (
+        <div className="dmPane">
+          <div className="dmHead">
+            <button aria-label="Retour aux discussions" onClick={() => open('')}>
+              <ArrowLeft />
+            </button>
+            {a ? portrait(a) : <MicVocal />}
+            <div>
+              <strong>{a?.name || 'Presse & sponsors'}</strong>
+              <small>
+                {a
+                  ? active
+                    ? W.trait(a) + ' · ' + W.trust(a) + ' % de confiance'
+                    : 'Contrat terminé'
+                  : 'Relations publiques'}
+              </small>
+            </div>
+            {a && <button onClick={() => go('Artistes', id)}>Profil</button>}
+          </div>
+          <div className="dmBody" key={id} ref={body}>
+            {press ? (
+              <CommunityTools g={g} go={go} act={act} inbox />
+            ) : (
+              <>
+                {[
+                  ...mail
+                    .filter((m) => m.answer || !active)
+                    .map((m) => ({
+                      day: m.day,
+                      node: (
+                        <>
+                          <div className="bubble">{m.question}</div>
+                          <small>{m.answer || 'Proposition expirée'}</small>
+                        </>
+                      ),
+                    })),
+                  ...history.map((m) => ({
+                    day: m.day,
+                    node: (
+                      <>
+                        {m.out && (
+                          <div className="bubble mine">
+                            {m.out} <CheckCheck size={14} />
+                          </div>
+                        )}
+                        {m.text && <div className="bubble">{m.text}</div>}
+                      </>
+                    ),
+                  })),
+                ]
+                  .sort((a, b) => a.day - b.day)
+                  .map((x, i, arr) => (
+                    <React.Fragment key={i}>
+                      {x.day !== arr[i - 1]?.day && <small>Jour {x.day}</small>}
+                      {x.node}
+                    </React.Fragment>
+                  ))}
+                <Story g={g} go={go} act={act} portrait={portrait} contact={id} />
+                <Echoes g={g} go={go} act={act} contact={id} />
+                {active && pending && (
+                  <div className="dmChoice">
+                    <small>J{pending.day} · Décision en attente</small>
+                    <p>{pending.question}</p>
+                    <button
+                      disabled={g.cash < 5000}
+                      onClick={() => act((s) => W.reply(s, id, pending.day, true))}
+                    >
+                      Financer · 5 000 € · +{W.audience(a)} fans
+                    </button>
+                    <button onClick={() => act((s) => W.reply(s, id, pending.day, false))}>
+                      Pause · +{Math.min(100 - a.energy, W.recovery(a))} énergie · +2 réputation
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          {active && (
+            <div className="dmWrite">
+              <div>
+                {['La forme ?', 'Un feat ?', 'Idée de clip ?', 'Le studio ?', 'La scène ?', 'Bravo !'].map(
+                  (q) => (
+                    <button key={q} onClick={() => send(q)}>
+                      {q}
+                    </button>
+                  ),
+                )}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  send(txt)
+                }}
+              >
+                <input
+                  aria-label="Message"
+                  value={txt}
+                  onChange={(e) => set({ ...draft, [id]: e.target.value })}
+                  maxLength={320}
+                  placeholder="Écrire un message…"
+                />
+                <button aria-label="Envoyer" disabled={!txt.trim()}>
+                  <Send size={18} />
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

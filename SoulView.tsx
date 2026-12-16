@@ -36,19 +36,22 @@ export function Offers({ g, act }: PanelProps) {
   )
 }
 export function Story({
+  contact,
   g,
   act,
   go,
   portrait,
-}: PanelProps & { portrait: (a: E.Game['team'][number]) => React.ReactNode }) {
+}: PanelProps & { contact: string; portrait: (a: E.Game['team'][number]) => React.ReactNode }) {
   const item = V.nextStory(g),
     p = g.journal?.pending,
-    history = g.journal?.entries || []
+    history = (g.journal?.entries || []).filter((t) =>
+      t.includes(g.team.find((a) => a.id === contact)?.name || '???'),
+    )
   const a = item?.a || g.team.find((t) => t.id === p?.id)
-  if (!a && !history.length) return null
+  if (a?.id !== contact && !history.length) return null
   return (
     <section className="panel bureau intimate">
-      {a && (
+      {a?.id === contact && a && (
         <div className="trade">
           {portrait(a)}
           <div>
@@ -57,7 +60,7 @@ export function Story({
           </div>
         </div>
       )}
-      {item && (
+      {a?.id === contact && item && (
         <>
           <p>« {item.lines[1]} »</p>
           <p>
@@ -76,7 +79,7 @@ export function Story({
           </button>
         </>
       )}
-      {p && (
+      {a?.id === contact && p && (
         <>
           <p>
             Bilan J{p.due} · {p.bold ? V.objectives[p.k] : 'Moment partagé · +6 confiance'}

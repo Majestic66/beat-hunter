@@ -1,8 +1,10 @@
-import { Echoes, StudioLegacy } from './LegacyStories'
+import { threads } from './threads'
+import { Inbox, Launcher } from './Inbox'
+import { StudioLegacy } from './LegacyStories'
 import { Platforms, Relations } from './Platforms'
 import * as Dyn from './dynasty'
 import { Legacy } from './SoulView'
-import { Offers, Story, Campaign } from './SoulView'
+import { Offers, Campaign } from './SoulView'
 import { Recovery, protect, saveKey as key } from './recovery'
 import { EmpireView } from './EmpireView'
 import { dividend } from './empire'
@@ -455,6 +457,7 @@ function Rhythm({
   )
 }
 function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; recovered?: Game }) {
+  const [thread, openThread] = useState('')
   const [partner, Partner] = useState(0),
     [libraryLimit, LimitLibrary] = useState(16)
   const [g, G] = useState<Game>(() => recovered ?? load()),
@@ -608,6 +611,13 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
         text = award
       }
       if (invite && next.team.some((t) => t.id === invite.id)) Feat('')
+      if (next.day !== current.current.day || next.team.length > current.current.team.length) {
+        const before = threads(current.current)
+        const incoming = threads(next).find(
+          (t) => t.unread && !before.some((b) => b.id === t.id && b.key === t.key),
+        )
+        if (incoming) text += ' · Nouveau message de ' + incoming.name
+      }
       commit(next)
       status(text)
       return true
@@ -721,7 +731,8 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
     if (playing?.id === 'studio') stop()
   }
   function go(name: string, id?: string) {
-    if (id) select(id)
+    if (name === 'Messages') openThread(id || '')
+    else if (id) select(id)
     if (name !== 'Studio' && playing?.id === 'studio') stop()
     if (name === 'Défi rythme' || name === 'Live Tour') stop()
     if (name !== page) T('')
@@ -1268,8 +1279,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                   <p className="advice">{g.dynasty.history[0]}</p>
                 )}
                 <Campaign g={g} act={act} go={go} />
-                <Echoes g={g} act={act} go={go} />
-                <Story g={g} act={act} go={go} portrait={(a) => <Portrait a={a} />} />
+
                 <Hub g={g} go={go} />
                 {g.world?.bulletin && (
                   <button className="careerNotice" onClick={() => go('BeatFeed')}>
@@ -1314,14 +1324,23 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                 </div>
               </>
             )}
-            {(page === 'BeatFeed' || page === 'Messages') && (
-              <Community
+            {page === 'Messages' && (
+              <Inbox
                 g={g}
-                go={go}
                 act={act}
-                inbox={page === 'Messages'}
+                go={go}
                 portrait={(a) => <Portrait a={a} />}
+                id={thread}
+                open={openThread}
+                save={(fn) => {
+                  const next = structuredClone(current.current)
+                  fn(next)
+                  commit(next)
+                }}
               />
+            )}
+            {page === 'BeatFeed' && (
+              <Community g={g} go={go} act={act} inbox={false} portrait={(a) => <Portrait a={a} />} />
             )}
             {page === 'Live Tour' && <LiveTour g={g} act={act} go={go} />}
             {page === 'Explorer' && (
@@ -1453,7 +1472,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                       )}
                       <Specialty a={a} />
                       {active(g, a) && <Wish a={a} g={g} act={act} />}
-                      <button className="careerNotice" onClick={() => go('Messages')}>
+                      <button className="careerNotice" onClick={() => go('Messages', a.id)}>
                         <MessagesSquare />
                         {W.trait(a)} · Confiance {W.trust(a)} %<ArrowRight />
                       </button>
@@ -2318,6 +2337,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
           </div>
         </main>
       </div>
+      <Launcher g={g} page={page} go={go} />
       <div className="dock">
         {pages.slice(0, 4).map(([name, Icon]) => (
           <button
@@ -2329,10 +2349,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
             {name}
           </button>
         ))}
-        <button onClick={() => M(true)}>
-          <Menu />
-          Plus
-        </button>
+        <Launcher g={g} page={page} go={go} mobile />
       </div>
       {playing && (
         <div className="player">
@@ -2358,7 +2375,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
         </div>
       )}
       {msg && (
-        <div className="toast" role="status">
+        <div className={page === 'Messages' ? 'toast dmToast' : 'toast'} role="status">
           {msg}
         </div>
       )}

@@ -260,7 +260,7 @@ export function Agenda({ g, go }: Pick<PanelProps, 'g' | 'go'>) {
           if (d % 30 === 0) events.push(['Beat Awards · clôture', 'Awards'])
           if (d % 7 === 0) events.push(['Clôture du BEAT 100', 'BEAT 100'])
           if (d % 3 === 0) events.push(['Proposition si contrat actif', 'Accueil'])
-          if (d % 4 === 0) events.push(['Courrier possible', 'Messages'])
+
           for (const a of g.team)
             if (a.until === d) events.push(['Dernier jour · ' + a.name, 'Artistes', a.id])
           for (const b of g.bookings)

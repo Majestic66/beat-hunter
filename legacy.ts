@@ -1,3 +1,4 @@
+import { recordChoice } from './dialogue'
 import type { Game } from './engine'
 import * as W from './world'
 import * as D from './dynasty'
@@ -31,7 +32,7 @@ export function words(e: Echo) {
         themes[e.kind] +
         ' ». J’aimerais maintenant en faire quelque chose à ma façon.'
 }
-export const options: Record<Echo['outcome'],ReadonlyArray<readonly [string,number,number,number]>> = {
+export const options: Record<Echo['outcome'], ReadonlyArray<readonly [string, number, number, number]>> = {
   win: [
     ['Produire la rencontre · 4 000 € · +2 500 fans', 4000, 2500, 0],
     ['Garder ce moment privé · +5 confiance', 0, 0, 5],
@@ -52,6 +53,7 @@ export function respond(g: Game, id: string, day: number, index: 0 | 1) {
   if (!a || !e || g.day < day || g.day > day + 3) throw Error('Conversation terminée.')
   const [label, cost, fans, trust] = options[e.outcome][index]
   if (cost > g.cash) throw Error('Budget insuffisant.')
+  recordChoice(g, id, words(e), label)
   g.cash -= cost
   a.fans += fans
   a.relationship = Math.min(100, W.trust(a) + trust)
