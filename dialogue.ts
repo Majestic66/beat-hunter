@@ -14,6 +14,7 @@ export const freshChat = () => ({
     text: string
     topic?: string
     stage?: number
+    source?: 'cloud' | 'device' | 'script'
   }[],
 })
 export type Chat = ReturnType<typeof freshChat>

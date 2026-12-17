@@ -418,3 +418,59 @@ button.dmFloat:not([hidden]) {
   padding: 4px 7px;
   border-radius: 10px;
 }
+.dm .voiceButton {
+  display: flex;
+  align-items: center;
+  color: var(--violet);
+  font-size: 12px;
+  gap: 4px;
+  padding: 7px;
+  border-radius: 20px;
+  background: #b498ff18;
+  flex: none;
+}
+.dm .voiceSettings {
+  background: #211e30;
+  padding: 14px;
+  border: 1px solid #b498ff44;
+  border-radius: 18px;
+  margin: 0 auto 14px;
+  max-width: 530px;
+}
+.dm .voiceSettings p {
+  line-height: 1.55;
+  font-size: 13px;
+  color: #dedbe9;
+  margin: 10px 0;
+}
+.dm .voiceSettings button {
+  width: 100%;
+  margin: 4px 0;
+  min-height: 40px;
+  border-radius: 12px;
+  background: #ffffff0b;
+  font-size: 13px;
+  padding: 7px;
+}
+.dm .voiceSettings button[aria-pressed='true'] {
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+.dm .aiOrigin {
+  display: block;
+  color: var(--violet);
+  font-size: 10px;
+  margin-top: 4px;
+}
+.dm .dmWrite > small {
+  display: block;
+  text-align: center;
+}
+@media (max-width: 410px) {
+  .dmHead .voiceButton svg {
+    display: none;
+  }
+  .dmHead button:last-child {
+    font-size: 11px;
+  }
+}

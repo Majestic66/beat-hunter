@@ -1,3 +1,7 @@
+import { context, biographicalAnswer } from './persona'
+import { Voice, cloudAvailable, deviceAvailable, generate, attachReply } from './voice'
+import { Sparkles } from 'lucide-react'
+import { push } from './dialogue'
 import { discussRequest } from './initiatives'
 import { RequestCard } from './RequestView'
 import { nextStory } from './soul'
@@ -61,11 +65,56 @@ export function Inbox({
   )
   const person = t?.role ? t : null
   const [typing, typingFor] = useState(0)
+
+  const [mode, choose] = useState<Voice>('script')
+  const [options, toggle] = useState(false)
+  const [cloud, setCloud] = useState(false),
+    [device, setDevice] = useState(false)
+  const [notice, notify] = useState('')
+  const live = useRef<AbortController | null>(null)
   useEffect(() => {
-    if (!typing) return
-    const timeout = setTimeout(() => typingFor(0), 650)
-    return () => clearTimeout(timeout)
-  }, [typing])
+    let alive = true
+    void cloudAvailable().then((available) => {
+      if (!alive) return
+      setCloud(available)
+      try {
+        if (available && sessionStorage.getItem('bh.voice') === 'cloud') choose('cloud')
+      } catch {}
+    })
+    void deviceAvailable().then((available) => {
+      if (!alive) return
+      setDevice(available)
+      try {
+        if (available && sessionStorage.getItem('bh.voice') === 'device') choose('device')
+      } catch {}
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  function changeMode(value: Voice) {
+    live.current?.abort()
+    choose(value)
+    typingFor(0)
+    notify('')
+    toggle(false)
+    try {
+      sessionStorage.setItem('bh.voice', value)
+    } catch {}
+  }
+  useEffect(() => {
+    typingFor(0)
+    notify('')
+    toggle(false)
+    return () => {
+      live.current?.abort()
+    }
+  }, [id, g.day, g.chat.seed])
+  useEffect(() => {
+    if (!typing || mode !== 'script') return
+    const timer = setTimeout(() => typingFor(0), 450)
+    return () => clearTimeout(timer)
+  }, [typing, mode])
   const active = person ? person.active : a && a.until >= g.day,
     txt = draft[id] || ''
   const mail =
@@ -89,14 +138,47 @@ export function Inbox({
       if (!t?.request && choice && history.at(-1)?.day !== g.day)
         el.scrollTop += choice.getBoundingClientRect().top - el.getBoundingClientRect().top - 10
     }
-  }, [id, key, history.length, pending?.day, typing])
-  function send(text: string) {
-    if (!active || !text.trim()) return
-    typingFor(g.chat.seq + 1)
+    if (el && options) el.scrollTop = 0
+  }, [id, key, history.length, pending?.day, typing, options])
+
+  async function send(text: string) {
+    if (!active || !text.trim() || (typing && mode !== 'script')) return
+    const out = text.trim().slice(0, 320)
+    const n = g.chat.seq + 1
+    const controller = new AbortController()
+    live.current = controller
+    typingFor(n)
+    notify('')
+    let fallback = ''
     save((s) => {
-      if (!discussRequest(s, id, text)) a ? exchange(s, a, text) : talk(s, id, text)
+      const bio = biographicalAnswer(s, id, out)
+      if (!discussRequest(s, id, out)) {
+        if (bio) push(s, id, out, bio, 'bio', 2)
+        else if (a) exchange(s, a, out)
+        else talk(s, id, out)
+      }
+      fallback = s.chat.history.at(-1)?.text || ''
     })
     if (text === txt) set({ ...draft, [id]: '' })
+    if (mode === 'script') return
+    const timer = setTimeout(() => controller.abort('timeout'), 13500)
+    try {
+      const line = await generate(mode, context(g, id, out), controller.signal)
+      if (!controller.signal.aborted)
+        save((s) => {
+          attachReply(s, id, g.chat.seed, g.day, n, out, fallback, line, mode)
+        })
+    } catch (err) {
+      if (!controller.signal.aborted || controller.signal.reason === 'timeout')
+        notify(
+          err instanceof Error && err.message === 'quota'
+            ? 'Limite IA atteinte · réponse du jeu'
+            : 'IA indisponible · réponse du jeu',
+        )
+    } finally {
+      clearTimeout(timer)
+      if (live.current === controller) typingFor(0)
+    }
   }
   return (
     <div className={'dm ' + (t || press ? 'dmOpen' : '')}>
@@ -201,9 +283,46 @@ export function Inbox({
                     : 'Relations publiques'}
               </small>
             </div>
+            {active && (
+              <button
+                className="voiceButton"
+                aria-label="Mode de dialogue"
+                aria-expanded={options}
+                onClick={() => toggle(!options)}
+              >
+                <Sparkles size={16} /> {mode === 'script' ? 'IA' : mode === 'device' ? 'Local' : 'Qwen'}
+              </button>
+            )}
             {a && <button onClick={() => go('Artistes', id)}>Profil</button>}
           </div>
           <div className="dmBody" key={id} ref={body}>
+            {options && active && (
+              <section className="voiceSettings">
+                <h3>Voix des personnages</h3>
+                <p>Pour les réponses aux messages. Les décisions restent dans le jeu.</p>
+                <button aria-pressed={mode === 'script'} onClick={() => changeMode('script')}>
+                  Scénario du jeu · hors ligne
+                </button>
+                <button
+                  aria-pressed={mode === 'device'}
+                  disabled={!device}
+                  onClick={() => changeMode('device')}
+                >
+                  IA sur cet appareil · {device ? 'disponible' : 'modèle local indisponible'}
+                </button>
+                <p>
+                  Avec Qwen, ton message, des extraits de ce fil et les faits utiles de la partie passent par
+                  Vercel et Cloudflare. Évite les informations personnelles. L’IA peut se tromper. Retour
+                  automatique au scénario en cas d’erreur.
+                </p>
+                <button aria-pressed={mode === 'cloud'} disabled={!cloud} onClick={() => changeMode('cloud')}>
+                  {cloud
+                    ? 'Activer Qwen 3.8 pour cet onglet'
+                    : 'Qwen · service non configuré ou indisponible'}
+                </button>
+                <button onClick={() => toggle(false)}>Fermer</button>
+              </section>
+            )}
             {press ? (
               <CommunityTools g={g} go={go} act={act} inbox />
             ) : (
@@ -275,7 +394,14 @@ export function Inbox({
                                 En train d’écrire…
                               </span>
                             ) : (
-                              m.text
+                              <>
+                                {m.text}
+                                {m.source && (
+                                  <small className="aiOrigin">
+                                    {m.source === 'cloud' ? 'Qwen' : 'IA locale'}
+                                  </small>
+                                )}
+                              </>
                             )}
                           </div>
                         )}
@@ -296,6 +422,7 @@ export function Inbox({
           </div>
           {active && (
             <div className="dmWrite">
+              {notice && <small role="status">{notice}</small>}
               <div key={id + history.at(-1)?.n}>
                 {(t?.request
                   ? [
@@ -304,9 +431,17 @@ export function Inbox({
                         ? ['On en est où ?', 'Quel délai ?', 'Quel budget ?']
                         : ['Pourquoi maintenant ?', 'Quel budget ?', 'Quel délai ?', 'Un autre plan ?']),
                     ]
-                  : suggestions(g, id, a)
+                  : mode === 'script'
+                    ? [...suggestions(g, id, a), 'Tes débuts ?', 'Ton rêve ?']
+                    : [
+                        'Tu peux préciser ?',
+                        'Tes débuts ?',
+                        'Ton rêve ?',
+                        'Comment tu te sens ?',
+                        'Et la suite ?',
+                      ]
                 ).map((q) => (
-                  <button key={q} onClick={() => send(q)}>
+                  <button key={q} disabled={!!typing && mode !== 'script'} onClick={() => send(q)}>
                     {q}
                   </button>
                 ))}
@@ -324,7 +459,7 @@ export function Inbox({
                   maxLength={320}
                   placeholder="Écrire un message…"
                 />
-                <button aria-label="Envoyer" disabled={!txt.trim()}>
+                <button aria-label="Envoyer" disabled={(!!typing && mode !== 'script') || !txt.trim()}>
                   <Send size={18} />
                 </button>
               </form>
