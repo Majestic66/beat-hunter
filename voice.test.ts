@@ -116,3 +116,11 @@ it('uses a fixed model, never exposes token, handles quota and truncated replies
   expect((await request()).code).toBe(429)
   expect((await request()).code).toBe(502)
 })
+it('separates speaker identity and contract dates from relationship scores', () => {
+  const { g } = start()
+  const info = context(g, tourManager, 'Tu privilégies quelle salle ?')
+  expect(info.facts.équipe[0].dernierJourDeContrat).toBe('J30')
+  expect(cleanLine('Naya est à 30% de confiance.', info)).toBeNull()
+  expect(cleanLine('Inès, on arrête là.', context(g, manager, 'Tout dépenser ?'))).toBeNull()
+  expect(cleanLine('Deux petites, on sera plus proches du public.', info)).toBeTruthy()
+})

@@ -154,7 +154,7 @@ export function character(g: Game, id: string) {
     ]),
   ]
   return {
-    nom: name,
+    nom: name.split(' · ')[0],
     role: a ? 'artiste signé' : p.role,
     origine,
     envie,
@@ -196,14 +196,20 @@ export function context(g: Game, id: string, text: string) {
   const rival = id.startsWith('label:') ? g.world?.labels[Number(id.slice(6))] : null
   const facts = {
     jour: g.day,
-    interlocuteur: 'direction du label',
+    interlocuteur: 'La personne qui dirige le label. Prénom inconnu, ne lui donne aucun prénom.',
     trésorerie: id === manager ? Math.floor(g.cash) : undefined,
     équipe: staffMember
       ? g.team
           .filter((x) => x.until >= g.day)
           .sort((a, b) => a.until - b.until)
           .slice(0, 4)
-          .map((x) => [x.name, x.energy, x.until])
+          .map((x) => ({
+            nom: x.name,
+            énergieSur100: x.energy,
+            dernierJourDeContrat: 'J' + x.until,
+            concertsDonnés: x.shows,
+            fans: x.fans,
+          }))
       : undefined,
     artiste: a
       ? {
@@ -216,19 +222,23 @@ export function context(g: Game, id: string, text: string) {
           relations: g.team
             .filter((b) => b !== a && bond(g, id, b.id))
             .slice(0, 3)
-            .map((b) => [b.name, bond(g, id, b.id)]),
+            .map((b) => ({ nom: b.name, entente: bond(g, id, b.id) })),
         }
       : undefined,
     concerts: !rival
       ? g.bookings
           .filter((b) => staffMember || b.artist === id)
           .slice(0, 3)
-          .map((b) => [g.team.find((x) => x.id === b.artist)?.name, b.city, b.day])
+          .map((b) => ({
+            artiste: g.team.find((x) => x.id === b.artist)?.name,
+            ville: b.city,
+            jour: 'J' + b.day,
+          }))
       : undefined,
     titres: g.tracks
       .filter((t) => !subject || t.artist === subject.id)
       .slice(0, 3)
-      .map((t) => [compact(t.name), t.day, t.streams, !!t.clip]),
+      .map((t) => ({ titre: compact(t.name), sortie: 'J' + t.day, écoutes: t.streams, clip: !!t.clip })),
     actualité: rival?.action,
     proposition: pending ? { texte: pending.question, prix: 5000, fin: g.day } : undefined,
     engagement: r
@@ -245,7 +255,7 @@ export function context(g: Game, id: string, text: string) {
     précédents: g.agenda?.past
       .filter((x) => x.from === id || x.artist === id)
       .slice(0, 4)
-      .map((x) => [x.day, goals[x.kind][0], x.result]),
+      .map((x) => ({ jour: x.day, demande: goals[x.kind][0], résultat: x.result })),
     histoire: story?.a.id === id ? story.lines[1] : undefined,
     souvenirs: a
       ? g.journal?.entries
