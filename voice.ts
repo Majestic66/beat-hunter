@@ -27,6 +27,7 @@ export async function cloudAvailable() {
 export async function generate(provider: Voice, data: ReturnType<typeof context>, signal: AbortSignal) {
   let raw
   if (provider === 'device') {
+    if (!(await deviceAvailable()) || signal.aborted) throw Error('unavailable')
     const session = await model().create({
       ...language,
       initialPrompts: [{ role: 'system', content: directions }],

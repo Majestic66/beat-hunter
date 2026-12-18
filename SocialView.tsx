@@ -286,6 +286,7 @@ export function Market({
             <p>Il faut deux contrats actifs pour céder un artiste.</p>
           ) : g.bookings.some((b) => b.artist === a.id) ||
             g.empire?.festival?.ids.includes(a.id) ||
+            g.projects?.active?.id === a.id ||
             g.rollout?.id === a.id ||
             g.memories?.lesson?.student === a.id ||
             g.journal?.pending?.id === a.id ||

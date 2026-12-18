@@ -1,3 +1,6 @@
+import { advice, draftFromMessage, type Draft } from './guidance'
+import { progress, projectBrief, units } from './projects'
+import { ProjectChoice } from './ProjectView'
 import { context, biographicalAnswer } from './persona'
 import { Voice, cloudAvailable, deviceAvailable, generate, attachReply } from './voice'
 import { Sparkles } from 'lucide-react'
@@ -13,7 +16,7 @@ import { Story } from './SoulView'
 import { Echoes } from './LegacyStories'
 import { CommunityTools } from './SocialView'
 import { threads, unread, pressUnread, pressKey } from './threads'
-import { exchange, talk, suggestions, manager } from './dialogue'
+import { exchange, talk, suggestions, manager, tourManager } from './dialogue'
 import * as W from './world'
 import './inbox.css'
 export function Launcher({
@@ -42,11 +45,13 @@ export function Inbox({
   id,
   open,
   portrait,
+  prepare,
   save,
 }: PanelProps & {
   id: string
   open: (x: string) => void
   portrait: (a: Game['team'][number]) => React.ReactNode
+  prepare: (draft: Draft) => void
   save: (fn: (s: Game) => void) => void
 }) {
   const [search, setSearch] = useState(''),
@@ -68,32 +73,48 @@ export function Inbox({
 
   const [mode, choose] = useState<Voice>('script')
   const [options, toggle] = useState(false)
-  const [cloud, setCloud] = useState(false),
+  const [cloud, setCloud] = useState<boolean>(),
     [device, setDevice] = useState(false)
   const [notice, notify] = useState('')
+  const manual = useRef(false)
   const live = useRef<AbortController | null>(null)
   useEffect(() => {
     let alive = true
-    void cloudAvailable().then((available) => {
-      if (!alive) return
-      setCloud(available)
-      try {
-        if (available && sessionStorage.getItem('bh.voice') === 'cloud') choose('cloud')
-      } catch {}
-    })
+    let saved: string | null = null
+    try {
+      saved = sessionStorage.getItem('bh.voice')
+    } catch {}
     void deviceAvailable().then((available) => {
       if (!alive) return
       setDevice(available)
-      try {
-        if (available && sessionStorage.getItem('bh.voice') === 'device') choose('device')
-      } catch {}
+      if (available && (saved === null || saved === 'device') && !manual.current && !live.current)
+        choose('device')
     })
+    if (saved === 'cloud') {
+      void cloudAvailable().then((available) => {
+        if (!alive) return
+        setCloud(available)
+        if (available && !live.current && !manual.current) choose('cloud')
+      })
+    }
     return () => {
       alive = false
     }
   }, [])
+  useEffect(() => {
+    if (!options || cloud !== undefined) return
+    let alive = true
+    void cloudAvailable().then((value) => {
+      if (alive) setCloud(value)
+    })
+    return () => {
+      alive = false
+    }
+  }, [options, cloud])
   function changeMode(value: Voice) {
+    manual.current = true
     live.current?.abort()
+    live.current = null
     choose(value)
     typingFor(0)
     notify('')
@@ -108,6 +129,7 @@ export function Inbox({
     toggle(false)
     return () => {
       live.current?.abort()
+      live.current = null
     }
   }, [id, g.day, g.chat.seed])
   useEffect(() => {
@@ -142,7 +164,7 @@ export function Inbox({
   }, [id, key, history.length, pending?.day, typing, options])
 
   async function send(text: string) {
-    if (!active || !text.trim() || (typing && mode !== 'script')) return
+    if (!active || !text.trim() || typing) return
     const out = text.trim().slice(0, 320)
     const n = g.chat.seq + 1
     const controller = new AbortController()
@@ -150,36 +172,66 @@ export function Inbox({
     typingFor(n)
     notify('')
     let fallback = ''
+    let precise = false
     save((s) => {
       const bio = biographicalAnswer(s, id, out)
-      if (!discussRequest(s, id, out)) {
-        if (bio) push(s, id, out, bio, 'bio', 2)
-        else if (a) exchange(s, a, out)
-        else talk(s, id, out)
-      }
+      const draft = draftFromMessage(s, id, out)
+      const tip = advice(s, id, out)
+      if (draft) {
+        push(s, id, out, draft.line, 'draft', 2)
+        precise = true
+      } else if (tip) {
+        push(s, id, out, tip, 'advice', 2)
+        precise = true
+      } else if (discussRequest(s, id, out)) precise = true
+      else if (bio) push(s, id, out, bio, 'bio', 2)
+      else if (a) exchange(s, a, out)
+      else talk(s, id, out)
       fallback = s.chat.history.at(-1)?.text || ''
     })
     if (text === txt) set({ ...draft, [id]: '' })
     if (mode === 'script') return
-    const timer = setTimeout(() => controller.abort('timeout'), 13500)
+    if (precise) {
+      typingFor(0)
+      return
+    }
+    const timer = setTimeout(() => controller.abort('timeout'), mode === 'device' ? 4500 : 11500)
     try {
-      const line = await generate(mode, context(g, id, out), controller.signal)
+      const cancelled = new Promise<never>((_, reject) => {
+        controller.signal.addEventListener('abort', () => reject(Error('aborted')), { once: true })
+      })
+      const line = await Promise.race([generate(mode, context(g, id, out), controller.signal), cancelled])
       if (!controller.signal.aborted)
         save((s) => {
           attachReply(s, id, g.chat.seed, g.day, n, out, fallback, line, mode)
         })
     } catch (err) {
-      if (!controller.signal.aborted || controller.signal.reason === 'timeout')
-        notify(
-          err instanceof Error && err.message === 'quota'
-            ? 'Limite IA atteinte · réponse du jeu'
-            : 'IA indisponible · réponse du jeu',
-        )
+      if (
+        live.current === controller &&
+        (!controller.signal.aborted || controller.signal.reason === 'timeout')
+      ) {
+        const fallbackMode = mode === 'cloud' && device ? 'device' : 'script'
+        changeMode(fallbackMode)
+        const reason =
+          err instanceof Error && err.message === 'quota' ? 'Limite IA atteinte' : 'Réponse IA indisponible'
+        notify(reason + ' · réponse du jeu' + (fallbackMode === 'device' ? ' · IA locale pour la suite' : ''))
+      }
     } finally {
       clearTimeout(timer)
       if (live.current === controller) typingFor(0)
     }
   }
+  const last = history.at(-1)
+  const draftAction =
+    active && last?.topic === 'draft' && last.day === g.day ? draftFromMessage(g, id, last.out) : undefined
+  const plan = g.projects?.active?.id === id ? progress(g) : undefined
+  const prompts = [
+    ...(projectBrief(g, id) ? ['Notre projet ?'] : []),
+    ...(a || id === manager || id === tourManager ? ['On fait quoi ?'] : []),
+    ...(a || id === tourManager ? ['Un concert à Toulouse ?'] : []),
+    ...(a && g.team.some((t) => t.id !== a.id && t.until >= g.day) ? ['Un duo avec qui ?'] : []),
+    ...(g.projects?.history.some((h) => h.id === id) ? ['Notre dernier projet ?'] : []),
+  ]
   return (
     <div className={'dm ' + (t || press ? 'dmOpen' : '')}>
       <div className="dmList">
@@ -299,26 +351,36 @@ export function Inbox({
             {options && active && (
               <section className="voiceSettings">
                 <h3>Voix des personnages</h3>
-                <p>Pour les réponses aux messages. Les décisions restent dans le jeu.</p>
+                <p>
+                  Tout le jeu fonctionne gratuitement avec les dialogues intégrés. Les conseils et les
+                  décisions sont calculés dans la partie.
+                </p>
                 <button aria-pressed={mode === 'script'} onClick={() => changeMode('script')}>
-                  Scénario du jeu · hors ligne
+                  Dialogues du jeu · hors ligne et sans limite
                 </button>
                 <button
                   aria-pressed={mode === 'device'}
                   disabled={!device}
                   onClick={() => changeMode('device')}
                 >
-                  IA sur cet appareil · {device ? 'disponible' : 'modèle local indisponible'}
+                  IA sur cet appareil · {device ? 'déjà installée' : 'modèle français indisponible'}
                 </button>
                 <p>
-                  Avec Qwen, ton message, des extraits de ce fil et les faits utiles de la partie passent par
-                  Vercel et Cloudflare. Évite les informations personnelles. L’IA peut se tromper. Retour
-                  automatique au scénario en cas d’erreur.
+                  Aucun modèle à télécharger. Si le navigateur dispose déjà du modèle français, il peut
+                  répondre sur l’appareil. En cas d’erreur, les dialogues intégrés prennent le relais.
                 </p>
+                {cloud && (
+                  <p>
+                    Qwen est facultatif et limité. Ton message, des extraits et les faits de la partie passent
+                    par Vercel et Cloudflare. Évite les données personnelles. L’IA peut se tromper.
+                  </p>
+                )}
                 <button aria-pressed={mode === 'cloud'} disabled={!cloud} onClick={() => changeMode('cloud')}>
                   {cloud
                     ? 'Activer Qwen 3.8 pour cet onglet'
-                    : 'Qwen · service non configuré ou indisponible'}
+                    : cloud === undefined
+                      ? 'Vérification du service…'
+                      : 'Qwen · accès distant désactivé'}
                 </button>
                 <button onClick={() => toggle(false)}>Fermer</button>
               </section>
@@ -351,10 +413,12 @@ export function Inbox({
                                 disabled={g.cash < 5000}
                                 onClick={() => act((s) => W.reply(s, id, pending.day, true))}
                               >
-                                Financer · 5 000 € · +{W.audience(a)} fans
+                                Financer · 5 000 € · +{W.audience(a)} fans · +{Math.min(100 - W.trust(a), 10)}{' '}
+                                confiance
                               </button>
                               <button onClick={() => act((s) => W.reply(s, id, pending.day, false))}>
-                                Pause · +{Math.min(100 - a.energy, W.recovery(a))} énergie · +2 réputation
+                                Pause · +{Math.min(100 - a.energy, W.recovery(a))} énergie · +2 réputation · +
+                                {Math.min(100 - W.trust(a), 4)} confiance
                               </button>
                             </div>
                           ),
@@ -396,6 +460,11 @@ export function Inbox({
                             ) : (
                               <>
                                 {m.text}
+                                {draftAction && m === last && (
+                                  <button className="draftLink" onClick={() => prepare(draftAction)}>
+                                    {draftAction.label} →
+                                  </button>
+                                )}
                                 {m.source && (
                                   <small className="aiOrigin">
                                     {m.source === 'cloud' ? 'Qwen' : 'IA locale'}
@@ -416,6 +485,14 @@ export function Inbox({
                       {x.node}
                     </React.Fragment>
                   ))}
+                {plan?.decision && (
+                  <section className="dmPlan">
+                    <small>
+                      {plan.path.title} · {plan.count}/{units(plan.p.path, plan.target)} · fin J{plan.due}
+                    </small>
+                    <ProjectChoice g={g} act={act} />
+                  </section>
+                )}
                 {t?.request && <RequestCard g={g} r={t.request} go={go} act={act} />}
               </>
             )}
@@ -424,24 +501,28 @@ export function Inbox({
             <div className="dmWrite">
               {notice && <small role="status">{notice}</small>}
               <div key={id + history.at(-1)?.n}>
-                {(t?.request
-                  ? [
-                      'Tu te souviens de la dernière fois ?',
-                      ...(t.request.phase === 'accepted'
-                        ? ['On en est où ?', 'Quel délai ?', 'Quel budget ?']
-                        : ['Pourquoi maintenant ?', 'Quel budget ?', 'Quel délai ?', 'Un autre plan ?']),
-                    ]
-                  : mode === 'script'
-                    ? [...suggestions(g, id, a), 'Tes débuts ?', 'Ton rêve ?']
-                    : [
-                        'Tu peux préciser ?',
-                        'Tes débuts ?',
-                        'Ton rêve ?',
-                        'Comment tu te sens ?',
-                        'Et la suite ?',
-                      ]
-                ).map((q) => (
-                  <button key={q} disabled={!!typing && mode !== 'script'} onClick={() => send(q)}>
+                {[
+                  ...new Set([
+                    ...prompts,
+                    ...(t?.request
+                      ? [
+                          'Tu te souviens de la dernière fois ?',
+                          ...(t.request.phase === 'accepted'
+                            ? ['On en est où ?', 'Quel délai ?', 'Quel budget ?']
+                            : ['Pourquoi maintenant ?', 'Quel budget ?', 'Quel délai ?', 'Un autre plan ?']),
+                        ]
+                      : mode === 'script'
+                        ? [...suggestions(g, id, a), 'Tes débuts ?', 'Ton rêve ?']
+                        : [
+                            'Tu peux préciser ?',
+                            'Tes débuts ?',
+                            'Ton rêve ?',
+                            'Comment tu te sens ?',
+                            'Et la suite ?',
+                          ]),
+                  ]),
+                ].map((q) => (
+                  <button key={q} disabled={!!typing} onClick={() => send(q)}>
                     {q}
                   </button>
                 ))}
@@ -459,7 +540,7 @@ export function Inbox({
                   maxLength={320}
                   placeholder="Écrire un message…"
                 />
-                <button aria-label="Envoyer" disabled={(!!typing && mode !== 'script') || !txt.trim()}>
+                <button aria-label="Envoyer" disabled={!!typing || !txt.trim()}>
                   <Send size={18} />
                 </button>
               </form>

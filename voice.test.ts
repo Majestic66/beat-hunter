@@ -58,6 +58,7 @@ it('runs the device model in isolation and destroys its session', async () => {
   const { g, id } = start(),
     destroy = vi.fn()
   vi.stubGlobal('LanguageModel', {
+    availability: async () => 'available',
     create: async () => ({ prompt: async () => 'Je garde la deuxième prise.', destroy }),
   })
   expect(
@@ -65,6 +66,11 @@ it('runs the device model in isolation and destroys its session', async () => {
   ).toContain('deuxième')
   expect(destroy).toHaveBeenCalledOnce()
 })
+function configureQuota() {
+  vi.stubEnv('DIALOGUE_CLOUD_ENABLED', 'true')
+  vi.stubEnv('DIALOGUE_QUOTA_SECRET', 'test')
+  vi.stubEnv('DIALOGUE_QUOTA_URL', 'https://quota.invalid/reserve')
+}
 async function request(origin = 'https://beat.test') {
   const { g, id } = start()
   const req = {
@@ -90,12 +96,14 @@ it('fails closed without credentials and denies cross-site calls', async () => {
   const send = vi.fn()
   vi.stubGlobal('fetch', send)
   expect((await request()).code).toBe(503)
+  configureQuota()
   vi.stubEnv('CLOUDFLARE_AI_TOKEN', 'secret')
   vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', 'a'.repeat(32))
   expect((await request('https://another.test')).code).toBe(403)
   expect(send).not.toHaveBeenCalled()
 })
 it('uses a fixed model, never exposes token, handles quota and truncated replies', async () => {
+  configureQuota()
   vi.stubEnv('CLOUDFLARE_AI_TOKEN', 'secret')
   vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', 'a'.repeat(32))
   const send = vi
@@ -107,7 +115,10 @@ it('uses a fixed model, never exposes token, handles quota and truncated replies
     .mockResolvedValueOnce(
       Response.json({ choices: [{ finish_reason: 'length', message: { content: '...' } }] }),
     )
-  vi.stubGlobal('fetch', send)
+  const reserve = vi.fn(async () => new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', (url, options) =>
+    url === 'https://quota.invalid/reserve' ? reserve() : send(url, options),
+  )
   expect(await request()).toEqual({ code: 200, body: { line: 'Un petit club à Lyon.' } })
   const body = JSON.parse(send.mock.calls[0][1].body)
   expect(body.model).toBe('@cf/qwen/qwen3.8-27b')
@@ -115,6 +126,7 @@ it('uses a fixed model, never exposes token, handles quota and truncated replies
   expect(body.messages[1].content).toContain('Naya Sol')
   expect((await request()).code).toBe(429)
   expect((await request()).code).toBe(502)
+  expect(reserve).toHaveBeenCalledTimes(3)
 })
 it('separates speaker identity and contract dates from relationship scores', () => {
   const { g } = start()
@@ -123,4 +135,29 @@ it('separates speaker identity and contract dates from relationship scores', () 
   expect(cleanLine('Naya est à 30% de confiance.', info)).toBeNull()
   expect(cleanLine('Inès, on arrête là.', context(g, manager, 'Tout dépenser ?'))).toBeNull()
   expect(cleanLine('Deux petites, on sera plus proches du public.', info)).toBeTruthy()
+})
+it('makes no inference without opt-in, a shared reservation and a functioning quota service', async () => {
+  vi.stubEnv('CLOUDFLARE_AI_TOKEN', 'secret')
+  vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', 'a'.repeat(32))
+  vi.stubEnv('DIALOGUE_CLOUD_ENABLED', 'false')
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockRejectedValueOnce(Error('timeout'))
+    .mockResolvedValueOnce(new Response(null, { status: 200 }))
+  vi.stubGlobal('fetch', fetcher)
+  expect((await request()).code).toBe(503)
+  expect(fetcher).not.toHaveBeenCalled()
+  configureQuota()
+  for (const code of [429, 503, 503]) expect((await request()).code).toBe(code)
+  expect(fetcher.mock.calls.map((x) => x[0])).toEqual(Array(3).fill('https://quota.invalid/reserve'))
+})
+it('never creates a browser session when the model would require a download', async () => {
+  const { g, id } = start()
+  const create = vi.fn()
+  vi.stubGlobal('LanguageModel', { availability: async () => 'downloadable', create })
+  await expect(generate('device', context(g, id, 'Salut !'), new AbortController().signal)).rejects.toThrow(
+    'unavailable',
+  )
+  expect(create).not.toHaveBeenCalled()
 })

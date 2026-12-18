@@ -1,0 +1,12 @@
+name = "beat-hunter-quota"
+main = "quota.mjs"
+compatibility_date = "2025-08-01"
+[vars]
+DAILY_CALL_LIMIT = "0"
+RESERVED_NEURONS_PER_CALL = "0"
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "DailyQuota"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DailyQuota"]

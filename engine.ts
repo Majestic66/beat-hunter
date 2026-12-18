@@ -1,3 +1,4 @@
+import * as Projects from './projects'
 import { Agenda, validAgenda, finishRequests, inviteRequests } from './initiatives'
 import { Chat, freshChat, validChat, expire, dailyVoices } from './dialogue'
 import * as L from './legacy'
@@ -41,6 +42,7 @@ export type Track = {
 }
 type Booking = { artist: string; city: string; day: number; fee: number; income: number; crowd: number }
 export type Game = {
+  projects?: Projects.Projects
   agenda?: Agenda
   chat?: Chat
   memories?: L.Memories
@@ -232,6 +234,22 @@ for (let step = 0; step < 3; step++)
     const n = targets[step]
     goals.push([name + ' · ' + n, n, fn, [18000, 42000, 90000][step], page])
   }
+export function collectMissions(g: Game, ids: number[]) {
+  if (
+    !ids.length ||
+    new Set(ids).size !== ids.length ||
+    ids.some(
+      (i) => !Number.isInteger(i) || !goals[i] || g.goals.includes('m' + i) || goals[i][2](g) < goals[i][1],
+    )
+  )
+    throw Error('Mission indisponible.')
+  const reward = sum(ids.map((i) => goals[i][3]))
+  g.goals.push(...ids.map((i) => 'm' + i))
+  g.cash += reward
+  return (
+    (ids.length === 1 ? 'Mission accomplie' : ids.length + ' missions accomplies') + ' · +' + money(reward)
+  )
+}
 export function rankings(g: Game) {
   return [
     ...(g.world?.labels ?? W.initial(g.day)).map((l) => ({ ...l, mine: false })),
@@ -387,6 +405,7 @@ export function publish(
   work(a, effort)
   if (feat && !invite) work(feat, 20)
   const quality =
+    Projects.rank(g, 'studio') +
     (g.training?.[0] || 0) +
     a.potential * 0.32 +
     a.charisma * 0.14 +
@@ -418,6 +437,7 @@ export function publish(
     (Math.sqrt(a.fans) * 490 + Math.sqrt(feat?.fans || 0) * 260 + score ** 2 * 10) *
       reach *
       (1 + boostLaunch) *
+      (feat ? 1 + Projects.rank(g, 'duo') * 0.06 : 1) *
       (Dyn.group(g, id, guest) && Dyn.bond(g, id, guest) >= 0 ? 1.15 : 1) *
       (Dyn.allied(g) ? 1.12 : 1) *
       (gift(a, 2) ? 1.2 : 1) *
@@ -548,7 +568,8 @@ export function quote(g: Game, a: Artist, n: number, city = cities[0], ticket = 
       Math.round((crowd * v.price * ticket) / 100) *
         (g.gear.includes('light') ? 1.25 : 1) *
         (gift(a, 0) ? 1.15 : 1) *
-        (1 + stars(g) / 100),
+        (1 + stars(g) / 100) *
+        (1 + Projects.rank(g, 'stage') * 0.04),
     ),
   }
 }
@@ -579,6 +600,7 @@ export function book(g: Game, id: string, route: string[], n: number, ticket = 1
 export function next(g: Game) {
   const opening = g.cash
   finishRequests(g)
+  Projects.finishProject(g)
   H.finish(g)
   if (g.day === 100 && g.honors?.mode === 3) g.honors.score = fans(g) + Math.round(g.cash / 10) + g.rep * 100
   I.closeWeek(g)
@@ -635,6 +657,7 @@ export function next(g: Game) {
   L.tick(g)
   V.deadline(g)
   inviteRequests(g)
+  Projects.projectNews(g)
   H.unlock(g)
   g.history = [...g.history, g.cash].slice(-28)
   return (
@@ -739,6 +762,7 @@ export function restore(raw: any): Game {
           !old.training.every((n) => Number.isInteger(n) && n >= 0 && n <= 5))) ||
       (old.heritage !== undefined &&
         (!Array.isArray(old.heritage) || !old.heritage.every((t) => typeof t === 'string'))) ||
+      !Projects.validProjects(old) ||
       !validAgenda(old.agenda) ||
       !validChat(old.chat) ||
       !L.valid(old) ||

@@ -1,0 +1,381 @@
+.intro,
+.starterTrack,
+.planCard,
+.introHint,
+.morning,
+.dueLink,
+.collect {
+  background: #171821;
+  border: 1px solid #ffffff12;
+  border-radius: 16px;
+  margin: 12px 0;
+  padding: 16px 20px;
+}
+.intro {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+.intro p,
+.introHint,
+.planCard p,
+.planPicker p,
+.starterTrack p,
+.closing button span span,
+.planChoice button span,
+.planPath span span,
+.morning p,
+.result .receipt {
+  color: #bdbace;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.steps,
+.steps button,
+.steps span,
+.planFlex,
+.starterTrack > div,
+.introHint,
+.planChoice > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.steps {
+  flex-shrink: 0;
+  gap: 18px;
+}
+.steps button {
+  font: 700 14px var(--face);
+  color: #aaa9bf;
+  gap: 7px;
+  min-height: 36px;
+}
+.steps span {
+  width: 23px;
+  height: 23px;
+  justify-content: center;
+  border-radius: 50%;
+  background: #343441;
+  color: white;
+  font-size: 12px;
+}
+.steps svg {
+  width: 15px;
+}
+.steps button[aria-current],
+.steps button.done {
+  color: var(--accent);
+}
+.steps button.done span,
+.steps button[aria-current] span {
+  background: var(--accent);
+  color: var(--bg);
+}
+.steps button[aria-current] span {
+  box-shadow: 0 0 0 4px #cfff6215;
+}
+.introHint,
+.planFlex {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.introHint .primary,
+.planFlex button {
+  flex: none;
+}
+.introHint small,
+.starterTrack small,
+.planCard small,
+.planPicker small,
+.closing small {
+  color: var(--violet);
+  margin-bottom: 5px;
+}
+.planCard,
+.starterTrack,
+.planPicker,
+.closing {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.planCard,
+.starterTrack {
+  background: radial-gradient(ellipse at 5% 0%, #38295399, transparent 70%), #171821;
+  padding: clamp(16px, 1.8vw, 25px);
+}
+.starterTrack input,
+.planPicker select {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+}
+.starterTrack > div button {
+  font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.starterTrack > div:last-child .primary {
+  flex: 1;
+}
+.studioSpend,
+.planStakes {
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.planCard h3 {
+  margin-bottom: 4px;
+}
+.planMeter {
+  display: flex;
+  gap: 6px;
+}
+.planMeter i {
+  height: 6px;
+  border-radius: 10px;
+  background: #ffffff20;
+  flex: 1;
+}
+.planMeter .filled {
+  background: var(--accent);
+  box-shadow: 0 1px 10px #ceff6222;
+}
+.planPrize,
+.planChoice {
+  font-size: 13px;
+  color: #dfd3ff;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: #a583ff14;
+}
+.planChoice > div {
+  align-items: stretch;
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+.planChoice button,
+.planPath,
+.closing button:not(.primary) {
+  text-align: left;
+  background: #ffffff08;
+  border: 1px solid #ffffff18;
+  padding: 13px 15px;
+  border-radius: 13px;
+}
+.planChoice button {
+  flex: 1 1 200px;
+  align-items: start;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: start;
+}
+.planChoice button b,
+.planPath svg,
+.closing button svg {
+  color: var(--accent);
+}
+.planPath,
+.closing button:not(.primary) {
+  justify-content: start;
+  width: 100%;
+  gap: 13px;
+}
+.planPath > span,
+.closing button > span,
+.collect > span,
+.dueLink > span {
+  flex: 1;
+  min-width: 0;
+}
+.planPath span span,
+.closing button span span,
+.collect b {
+  display: block;
+}
+.planPath[aria-pressed='true'],
+.planPath:hover,
+.planChoice button:enabled:hover,
+.closing button:not(.primary):hover {
+  background: #ceff620b;
+  border-color: #ceff6280;
+}
+.planPicker h2,
+.closing h2 {
+  padding-right: 21px;
+}
+.planPicker .planPitch {
+  color: #e2d4ff;
+}
+.planCard summary,
+.morning summary {
+  cursor: pointer;
+  color: var(--violet);
+  font-weight: 750;
+}
+.planCard details p,
+.morning p {
+  margin-top: 8px;
+}
+.dueLink,
+.collect {
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  padding-block: 12px;
+  display: flex;
+  margin: 10px 0;
+}
+.dueLink {
+  color: #ffdcac;
+  background: #ffb9650c;
+}
+.collect svg,
+.collect b {
+  color: var(--accent);
+}
+.day .next {
+  position: relative;
+}
+.day .next i {
+  position: absolute;
+  right: -6px;
+  top: -8px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  background: #ffcc90;
+  color: #181218;
+  font: 700 11px var(--face);
+  border-radius: 16px;
+}
+.closing label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-direction: row;
+  margin: 0;
+  color: var(--grey);
+  font-size: 13px;
+}
+.closing input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.planCard + .seasonNav,
+.intro + .seasonNav {
+  margin-top: 12px;
+}
+@media (max-width: 1060px) {
+  .intro {
+    display: grid;
+    gap: 8px;
+  }
+  .steps {
+    justify-content: space-between;
+  }
+}
+@media (max-width: 740px) {
+  .intro,
+  .introHint,
+  .morning,
+  .dueLink,
+  .collect {
+    padding: 10px 14px;
+  }
+  .steps,
+  .steps button {
+    gap: 6px;
+  }
+  .steps button {
+    font-size: 13px;
+  }
+  .intro p {
+    font-size: 12px;
+  }
+  .planFlex button {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .view > .seasonNav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .starterTrack > div {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .starterTrack input {
+    flex: 1 1 130px;
+    font-size: 16px;
+  }
+  .starterTrack > div button {
+    padding: 0 12px;
+    font-size: 12px;
+    gap: 6px;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .starterTrack > div:last-child button {
+    flex: auto;
+  }
+  .planPath,
+  .closing button:not(.primary) {
+    padding: 11px 12px;
+    gap: 9px;
+  }
+}
+@media (max-width: 375px) {
+  .steps button {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .steps span {
+    width: 18px;
+    height: 18px;
+    font-size: 10px;
+  }
+  .intro {
+    padding-inline: 10px;
+  }
+}
+.dmPlan {
+  margin: 14px 0;
+}
+.dmPlan > small {
+  margin: 7px 0;
+}
+.dmPlan .planChoice p {
+  color: #eee8ff;
+}
+.dmPlan .planChoice button span {
+  font-size: 12px;
+}
+nav .navMore {
+  color: var(--violet);
+  border: 1px solid #baa3ff33;
+  background: #baa3ff0b;
+  font-size: 13px;
+  gap: 8px;
+  margin: 12px 0;
+}
+nav .navMore svg:last-child {
+  width: 15px;
+  margin-left: auto;
+}
+nav .navMore[aria-expanded='true'] svg:last-child {
+  transform: rotate(90deg);
+}
+.dm .draftLink {
+  display: flex;
+  padding: 10px 12px;
+  width: 100%;
+  margin-top: 9px;
+  border-radius: 12px;
+  background: #ceff6214;
+  color: var(--accent);
+  font-weight: 750;
+}

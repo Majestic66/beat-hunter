@@ -205,6 +205,7 @@ export function sell(g: Game, id: string, i: number) {
     working(g).length < 2 ||
     g.bookings.some((b) => b.artist === id) ||
     g.empire?.festival?.ids.includes(id) ||
+    g.projects?.active?.id === id ||
     g.rollout?.id === id ||
     g.memories?.lesson?.student === id ||
     g.journal?.pending?.id === id ||

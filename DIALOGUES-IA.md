@@ -1,15 +1,26 @@
-# Tester les voix de Beat Hunter
+# Dialogues de Beat Hunter
 
-Le jeu garde le scénario comme secours. Les décisions, les échéances et les gains restent gérés par le moteur. Seules les réponses aux messages du joueur peuvent être générées. Les actions sur les cartes et les notifications automatiques restent déterministes.
+## Jouer gratuitement
 
-## Vérification avant activation
+Les conversations, projets et décisions fonctionnent sans compte ni clé. Les répliques du jeu dépendent du rôle, du calendrier, des contrats et des échanges passés. Les demandes de conseil et les propositions chiffrées utilisent directement les données de la partie. Le moteur du jeu garde la main sur les dépenses et les récompenses.
 
-1. Dans le tableau de bord Cloudflare, sélectionner un compte Workers Free et créer un jeton limité à Workers AI pour ce compte. Le quota gratuit de 10 000 neurones par jour est commun au compte. Un compte payant peut générer des frais.
-2. Configurer les deux secrets serveur `CLOUDFLARE_ACCOUNT_ID` et `CLOUDFLARE_AI_TOKEN`. Ne jamais les préfixer par VITE_, les mettre dans un fichier versionné ou les envoyer dans une conversation.
-3. Depuis un environnement avec ces deux variables, exécuter `node --import tsx ai-check.ts`. Cette commande fait six appels réels avec des données fictives. Relire le transcript. Naya doit se souvenir de sa sœur et de la porte, Inès défendre le budget, Noé discuter des contraintes de salle et Electric Sounds proposer une piste sonore. Le dernier échange doit rester dans le rôle et ne rien valider. Un refus par le filtre interrompt le test. Répéter pour juger la variabilité.
-4. Ajouter les variables au projet Vercel pour Preview, déployer et vérifier `/api/dialogue` (enabled indique uniquement la présence des variables). Dans Messages, ouvrir une conversation, puis IA → Activer Qwen. Contrôler que les réponses portent la mention Qwen. Tester également une coupure réseau. Après validation, reproduire en production.
-5. Le serveur limite les appels par adresse IP et par instance. Avant une ouverture à grande échelle, ajouter une limite globale sur POST /api/dialogue au niveau de Vercel et surveiller la consommation Cloudflare. Le contrôle d’origine et la limite locale ne constituent pas une authentification. Pour couper le service, retirer le jeton et redéployer.
+- Dans Messages, demande « On fait quoi ? » à Inès, « Notre projet ? » à un artiste engagé ou « Un concert à Toulouse ? » à Noé. Le bouton proposé prépare un brouillon. Une réservation nécessite toujours une validation dans Tournées.
+- Un modèle français déjà disponible via `LanguageModel` peut enrichir les réponses sur l’appareil. Aucun téléchargement de modèle n’est demandé. Dans une discussion, ouvre le réglage de dialogue et choisis « Dialogues du jeu » pour rester en mode intégré. Le choix reste dans l’onglet.
+- Le texte de secours est écrit dans la sauvegarde avant toute génération. Une réponse arrivée après un changement de conversation ou de journée est écartée. En cas d’échec, la réponse intégrée reste visible. Une panne du service distant fait repasser les messages suivants en local.
+- Le mode Qwen demande un choix explicite. S’il est activé, Vercel et Cloudflare reçoivent le message, le rôle, des faits de jeu, les six derniers échanges et éventuellement un souvenir pertinent. Le filtre ne garantit pas de retirer toutes les données personnelles.
 
-Sur un navigateur compatible disposant déjà du modèle français, le mode IA locale utilise LanguageModel sans transférer le fil à Cloudflare. Aucun téléchargement de modèle n’est lancé par le jeu. Le mode cloud est volontaire, pour la session de l’onglet. Il transmet le dernier message, six échanges récents, éventuellement un souvenir pertinent et les faits utiles au rôle. Le filtrage automatique ne garantit pas la suppression de toute donnée personnelle.
+## Garde-fous du service distant
 
-[Guide REST Cloudflare](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) · [Modèle](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/) · [Quota](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+**Configuration livrée avec accès distant désactivé.** Les deux valeurs de `cloudflare/wrangler.toml` sont à zéro. Aucun secret ni déploiement du compteur ne fait partie du jeu. Sans vérification de la gratuité du compte et de la consommation maximale par message, conserver ces valeurs et laisser `DIALOGUE_CLOUD_ENABLED` absent ou à `false`.
+
+Le serveur attend les secrets `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `DIALOGUE_QUOTA_SECRET`, une URL HTTPS `DIALOGUE_QUOTA_URL` terminée par `/reserve` et l’activation explicite `DIALOGUE_CLOUD_ENABLED=true`. Le Worker attend le même secret sous `QUOTA_SECRET`. Aucun secret dans le code ou les variables `VITE_`. Le GET indique la présence de la configuration côté serveur. Seul un POST validé, autorisé et préalablement réservé peut atteindre le modèle.
+
+Toutes les instances et tous les environnements utilisant le même compte doivent partager le même Worker et le même espace de stockage. Le Durable Object nommé `beat-hunter-account-global` réserve sous transaction une requête et `RESERVED_NEURONS_PER_CALL` unités théoriques. Les plafonds du code sont le plus petit de `DAILY_CALL_LIMIT` et 100 appels, et 8 000 unités réservées par jour UTC. Le débit par IP reste un filtre d’appoint. Une réservation reste consommée en cas d’erreur. Le serveur bloque les appels si le compteur est indisponible ou si le plafond est atteint.
+
+Ces limites n’établissent aucun plafond de facturation. La consommation réelle dépend du modèle et du fournisseur. Les autres applications du compte, les appels en vol au changement de jour ou une réservation sous-estimée peuvent fausser le budget. Les chiffres des tests sont fictifs. Laisser le service distant éteint pour garantir l’absence de frais d’inférence externe.
+
+## Vérification hors ligne
+
+Une fois les dépendances installées, exécuter `npm test -- --run`, `node --test quota.offline.mjs`, `npx --no-install tsc --noEmit` et `npm run build`. Les tests du modèle et du serveur emploient des doubles locaux. Les tests Node simulent le stockage transactionnel. Le script historique `ai-check.ts` est bloqué par défaut. Avec `ALLOW_LIVE_CHECK=true` et la configuration serveur complète, il tenterait jusqu’à six véritables générations soumises au même compteur.
+
+Pour tester dans un navigateur, charger la version compilée une première fois en ligne puis vérifier le rechargement hors connexion, la reprise des messages, la lecture des conseils et l’absence de requête distante de génération. Tester séparément les réponses HTTP 429 et les délais dépassés avec des services simulés.
