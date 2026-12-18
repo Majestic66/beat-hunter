@@ -249,6 +249,17 @@ export function Agenda({ g, go }: Pick<PanelProps, 'g' | 'go'>) {
         </div>
         {Array.from({ length: 7 }, (_, i) => g.day + i + offset).map((d) => {
           const events: string[][] = []
+          const project = g.projects?.active
+          if (project?.start + 3 === d && project.choice === 'open')
+            events.push(['Projet · choix du partenariat', 'Messages', project.id])
+          if (project?.start + 6 === d) events.push(['Projet · dernier jour', 'Accueil'])
+          for (const r of g.agenda?.open || [])
+            if (r.due === d)
+              events.push([
+                r.phase === 'accepted' ? 'Promesse à tenir' : 'Réponse attendue',
+                'Messages',
+                r.from,
+              ])
           if (g.memories?.lesson?.due === d) events.push(['Bilan de la résidence', 'Awards'])
           for (const e of g.memories?.echoes || [])
             if (e.day === d) events.push(['Conversation privée', 'Accueil'])

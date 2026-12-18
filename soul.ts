@@ -26,6 +26,7 @@ export function bids(g: Game) {
           (t) =>
             !g.bookings.some((b) => b.artist === t.id) &&
             !g.empire?.festival?.ids.includes(t.id) &&
+            g.projects?.active?.id !== t.id &&
             g.rollout?.id !== t.id &&
             g.memories?.lesson?.student !== t.id &&
             g.journal?.pending?.id !== t.id &&
@@ -178,12 +179,17 @@ export function answer(g: Game, bold: boolean) {
   journal(g).pending = { episode: item.episode, id: a.id, k, due: g.day + 3, base: metric(g, a.id, k), bold }
   return a.name + ' · rendez-vous J' + (g.day + 3)
 }
+export function storyMet(g: Game) {
+  const p = g.journal?.pending
+  if (!p) return false
+  const value = metric(g, p.id, p.k)
+  return p.k === 4 ? value >= 90 : value >= p.base + (p.k === 9 ? 100 : 1)
+}
 export function resolve(g: Game) {
   const p = g.journal?.pending
   if (!p || g.day < p.due) return
   const a = g.team.find((t) => t.id === p.id)!
-  const value = metric(g, p.id, p.k)
-  const win = p.k === 4 ? value >= 90 : value >= p.base + (p.k === 9 ? 100 : 1)
+  const win = storyMet(g)
   const trust = p.bold ? (win ? 12 : -6) : 6
   a.relationship = Math.min(100, Math.max(0, W.trust(a) + trust))
   if (p.bold && win) a.fans += 1800

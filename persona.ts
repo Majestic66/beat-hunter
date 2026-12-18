@@ -1,3 +1,4 @@
+import { projectBrief } from './projects'
 import type { Game } from './engine'
 import { hash } from './roster'
 import { manager, tourManager, staff } from './dialogue'
@@ -195,6 +196,7 @@ export function context(g: Game, id: string, text: string) {
   const pending = g.world?.mail.find((m) => m.id === id && !m.answer && m.day === g.day)
   const rival = id.startsWith('label:') ? g.world?.labels[Number(id.slice(6))] : null
   const facts = {
+    projet: projectBrief(g,id),
     jour: g.day,
     interlocuteur: 'La personne qui dirige le label. Prénom inconnu, ne lui donne aucun prénom.',
     trésorerie: id === manager ? Math.floor(g.cash) : undefined,

@@ -7,7 +7,7 @@ import { Talent, Skill } from '../types';
 //   and may grant small random boosts to skills.
 // - Keep changes deterministic-ish by using seeded randomness from timestamps.
 
-function xpForNextLevel(level: number) {
+export function xpForNextLevel(level: number) {
   // Exponential-ish curve: base 100, grows by 1.4x per level
   return Math.round(100 * Math.pow(1.4, Math.max(0, level - 1)));
 }

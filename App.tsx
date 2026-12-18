@@ -1,3 +1,6 @@
+import { ProjectPicker, ProjectCard, ProjectHistory } from './ProjectView'
+import { deadlines, overnight, suggestTitle } from './guidance'
+import { rank as projectRank } from './projects'
 import { RequestOverview } from './RequestView'
 import { threads } from './threads'
 import { Inbox, Launcher } from './Inbox'
@@ -79,6 +82,7 @@ import { Game, Track, fmt, money, short, active, goals, addLog, fans, streams, s
 import * as audio from './sound'
 import { Beat, beatFor } from './sound'
 import './game.css'
+import './guidance.css'
 import { TicketLink, LiveTour } from './LiveTour'
 import { identity, signatures, stars } from './live'
 import { edition } from './edition'
@@ -356,6 +360,12 @@ function Contract({ a, act, g, close, demo, guest }: any) {
             a.name +
             '. Augmente la prime ou les royalties.'
           : 'Offre acceptée. Plus de royalties réduisent la prime demandée et tes futurs revenus.'}{' '}
+        {price <= g.cash && (
+          <>
+            Après signature · {money(g.cash - price)}.{' '}
+            {g.cash - price < E.cost(g, false, 0) && 'Il ne restera pas assez pour un single.'}{' '}
+          </>
+        )}
         {price !== target && (
           <button className="link" onClick={() => setPrice(target)}>
             Ajuster à {money(target)}
@@ -458,6 +468,9 @@ function Rhythm({
   )
 }
 function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; recovered?: Game }) {
+  const [morning, setMorning] = useState<ReturnType<typeof overnight>>()
+  const [receipt, setReceipt] = useState('')
+  const [remind, remindMe] = useState(true)
   const [thread, openThread] = useState('')
   const [partner, Partner] = useState(0),
     [libraryLimit, LimitLibrary] = useState(16)
@@ -549,8 +562,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
   const ranking = E.rankings(g)
   const ready = (i: number) => goals[i][2](g) >= goals[i][1]
   const openGoals = goals.map((_, i) => i).filter((i) => !g.goals.includes('m' + i))
-  const mission = openGoals.find(ready) ?? openGoals[0] ?? -1,
-    goal = goals[mission]
+  const mission = openGoals.find((i) => !ready(i)) ?? -1
   const [category, showCategory] = useState('Toutes')
   const trackArtist = (t: Track) => g.team.find((x) => x.id === t.artist)
   const saved = useRef<HTMLInputElement>(null)
@@ -619,6 +631,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
         )
         if (incoming) text += ' · Nouveau message de ' + incoming.name
       }
+      if (next.day !== current.current.day) setMorning(overnight(current.current, next))
       commit(next)
       status(text)
       return true
@@ -733,7 +746,9 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
   }
   function go(name: string, id?: string) {
     if (name === 'Messages') openThread(id || '')
-    else if (id) select(id)
+    else if (id && id !== selected) select(id)
+    else if (!id && ['Studio', 'Tournées'].includes(name) && a && !active(g, a) && available[0])
+      select(available[0].id)
     if (name !== 'Studio' && playing?.id === 'studio') stop()
     if (name === 'Défi rythme' || name === 'Live Tour') stop()
     if (name !== page) T('')
@@ -763,13 +778,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
     commit({ ...s, likes: s.likes.includes(id) ? s.likes.filter((x) => x !== id) : [...s.likes, id] })
   }
   function claim(i: number) {
-    act((s) => {
-      const id = 'm' + i
-      if (s.goals.includes(id) || goals[i][2](s) < goals[i][1]) throw Error('Mission indisponible.')
-      s.goals.push(id)
-      s.cash += goals[i][3]
-      return 'Mission accomplie · +' + money(goals[i][3])
-    })
+    act((s) => E.collectMissions(s, [i]))
   }
   function loadSave(data: any) {
     try {
@@ -793,6 +802,8 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
       Cover(0)
       Last(null)
       setStarter(undefined)
+      setMorning(undefined)
+      remindMe(true)
       commit(next, true)
       go('Accueil')
       status('Carrière chargée.')
@@ -880,25 +891,64 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
       </article>
     )
   }
+  const [expanded, expand] = useState<boolean>(() => read('bh.fullMenu', !!g.tracks.length))
+  const essentials = [
+    'Accueil',
+    'Explorer',
+    'Artistes',
+    'Studio',
+    'Tournées',
+    'Messages',
+    'Missions',
+    'Sauvegardes',
+  ]
+  const navGroups = [
+    ['Mon label', essentials],
+    ['Musique et scène', ['Live Tour', 'Défi rythme', 'Plateformes', 'BeatFeed', 'BEAT 100']],
+    ['Gestion', ['Calendrier', 'Matériel', 'Marché', 'Empire', 'Statistiques', 'Classement', 'Awards']],
+  ] as const
   const tabs = (
     <nav>
-      {pages.map(([name, Icon], i) => (
-        <React.Fragment key={name}>
-          {[0, 6, 13, 19].includes(i) && (
-            <small>
-              {i === 0 ? 'Mon label' : i === 6 ? 'Progression' : i === 13 ? 'Industrie' : 'Système'}
-            </small>
+      {navGroups.map(([group, items], i) => (
+        <React.Fragment key={group}>
+          {i === 1 && (
+            <button
+              className="navMore"
+              aria-expanded={expanded}
+              onClick={() => {
+                expand(!expanded)
+                try {
+                  localStorage.setItem('bh.fullMenu', JSON.stringify(!expanded))
+                } catch {}
+              }}
+            >
+              <SlidersHorizontal />
+              {expanded ? 'Menu simplifié' : 'Tout afficher'}
+              <ChevronRight />
+            </button>
           )}
-          <button
-            aria-current={page === name ? 'page' : undefined}
-            onClick={() => (name === 'Explorer' ? explore() : go(name))}
-          >
-            <Icon />
-            {name}
-            {name === 'Live Tour' && <small className="liveBadge">{stars(g)}/24</small>}
-            {name === 'Messages' && unread(g) > 0 && <i />}
-            {name === 'Missions' && goals.some((_, k) => ready(k) && !g.goals.includes('m' + k)) && <i />}
-          </button>
+          {(i === 0 || expanded || items.some((x) => x === page)) && (
+            <>
+              <small>{group}</small>
+              {items.map((name) => {
+                if (i !== 0 && !expanded && name !== page) return null
+                const Icon = pages.find(([title]) => title === name)![1]
+                return (
+                  <button
+                    key={name}
+                    aria-current={page === name ? 'page' : undefined}
+                    onClick={() => (name === 'Explorer' ? explore() : go(name))}
+                  >
+                    <Icon />
+                    {name}
+                    {name === 'Live Tour' && <small className="liveBadge">{stars(g)}/24</small>}
+                    {name === 'Messages' && unread(g) > 0 && <i />}
+                    {name === 'Missions' && openGoals.some(ready) && <i />}
+                  </button>
+                )
+              })}
+            </>
+          )}
         </React.Fragment>
       ))}
     </nav>
@@ -1030,6 +1080,31 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
     </section>
   )
 
+  const scouting = (
+    <>
+      <div className="section-title">
+        <h2>Talents du jour</h2>
+        <div className="controls">
+          <button
+            aria-label="Précédents"
+            className="round"
+            onClick={() => F((offset + pool.length - 4 + pool.length * 4) % pool.length)}
+          >
+            <ChevronLeft />
+          </button>
+          <button aria-label="Suivants" className="round" onClick={() => F((offset + 4) % pool.length)}>
+            <ChevronRight />
+          </button>
+          <button className="link" onClick={explore}>
+            Tout voir <ArrowRight />
+          </button>
+        </div>
+      </div>
+      <div className="cards picks" key={offset + 'day' + g.day}>
+        {picks.map((t) => card(t))}
+      </div>
+    </>
+  )
   const rank = ranking.findIndex((r) => r.mine) + 1
   const cost = E.cost(g, album, promo, album ? format : '') + (invite?.fee || 0)
   const dates = a ? route.map((city) => E.quote(g, a, venue, city, ticket)) : []
@@ -1037,7 +1112,13 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
     gross = E.sum(dates.map((q) => q.income))
   const deal = E.opportunity(g)
   const [tapping, tappingNow] = useState(false)
+  const due = deadlines(g)
   const advance = () => {
+    if (remind && due.length) return D('deadlines')
+    endDay()
+  }
+  function endDay() {
+    D('')
     if (act(E.next)) {
       const state = current.current
       if (state.team.find((t) => t.id === feat && t.until < state.day)) Feat('')
@@ -1055,8 +1136,20 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
     >
       <FastForward fill="currentColor" />
       <span>Jour suivant</span>
+      {due.length > 0 && <i aria-label={'Échéances du jour · ' + due.length}>{due.length}</i>}
     </button>
   )
+  const starting = !g.team.length
+  const onTour = shows(g) < 2 && shows(g) + g.bookings.length >= 2
+  const focus = available.find((t) => t.energy >= 30 && !(g.dynasty?.breaks?.[t.id] >= g.day)) || available[0]
+  const practice = !g.tracks.length
+  const milestones = [!starting, !practice, shows(g) >= 2]
+  const primaryGoal = starting ? 0 : practice ? 1 : shows(g) < 2 ? 2 : mission
+  const playingIntro = primaryGoal >= 0 && primaryGoal < 3 && !milestones[primaryGoal]
+  const rewards = openGoals.filter(ready)
+  const heroMission = playingIntro ? primaryGoal : mission
+  const heroGoal = goals[heroMission]
+  const expired = !!g.team.length && !available.length
   const heroText = [
     ['Signe ta', 'première pépite'],
     ['Lance ton', 'premier titre'],
@@ -1067,7 +1160,125 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
     ['Pars en', 'tournée'],
     ['Bâtis ton', 'empire'],
     ['Domine les', 'charts'],
-  ][mission] || ['Label', 'légendaire']
+  ][heroMission] || ['Label', 'légendaire']
+  const headline = expired
+    ? ['Retrouve', 'un talent']
+    : playingIntro && onTour && primaryGoal === 2
+      ? ['Dates', 'réservées']
+      : heroText
+  function goNext() {
+    if (expired) return go('Artistes')
+    if (!heroGoal) return go('Classement')
+    if (playingIntro && onTour && primaryGoal === 2) return advance()
+    if (heroGoal[4] === 'Explorer') return explore()
+    go(heroGoal[4], ['Studio', 'Tournées', 'Artistes'].includes(heroGoal[4]) ? focus?.id : undefined)
+  }
+  const mainAction = expired
+    ? 'Voir les contrats'
+    : !heroGoal
+      ? 'Voir le classement'
+      : playingIntro && onTour && primaryGoal === 2
+        ? 'Jour suivant'
+        : [
+            'Explorer les talents',
+            'Entrer en studio',
+            'Planifier une tournée',
+            'Gérer mes artistes',
+            'Créer un duo',
+            'Produire un titre',
+            'Réserver des dates',
+            'Entrer en studio',
+            'Voir le classement',
+          ][heroMission] || heroGoal[4]
+  const showPicker = () => D('project')
+  const projectProps = { g, go, act, show: showPicker }
+  const guidance = playingIntro && !expired && (
+    <div className="intro" aria-label="Premiers pas">
+      <div className="steps">
+        {['Signer', 'Publier', '2 concerts'].map((name, i) => (
+          <button
+            key={name}
+            aria-current={primaryGoal === i ? 'step' : undefined}
+            className={milestones[i] ? 'done' : ''}
+            onClick={() => (i === 0 ? explore() : go(i === 1 ? 'Studio' : 'Tournées', focus?.id))}
+          >
+            <span>{milestones[i] ? <Check /> : i + 1}</span>
+            {name}
+          </button>
+        ))}
+      </div>
+      <p>
+        {starting
+          ? 'Écoute une démo, puis touche le portrait pour négocier. La prime est payée une seule fois.'
+          : practice
+            ? 'Ta première boucle est prête. Donne un nom au single, écoute-le et publie quand tu veux.'
+            : onTour
+              ? 'Avance les jours pour jouer tes dates. Les concerts sont automatiques.'
+              : shows(g) + g.bookings.length === 1
+                ? 'Il manque une date. Choisis une autre ville puis avance les jours pour jouer les concerts.'
+                : 'Choisis un club et deux villes différentes. La première date aura lieu au plus tôt demain.'}
+      </p>
+    </div>
+  )
+  const projectBar = <ProjectCard {...projectProps} />
+  const breakUntil = g.dynasty?.breaks?.[a?.id] || 0
+  const effort = album ? (format === 'Album' ? 60 : 45) : 30
+  const nextBooking =
+    a && Math.max(g.day, ...g.bookings.filter((b) => b.artist === a.id).map((b) => b.day)) + 1
+  const overrun = !!a && nextBooking + route.length - 1 > a.until
+  const bookedFestival = g.empire?.festival
+  const overlap =
+    !!a &&
+    bookedFestival?.ids.includes(a.id) &&
+    bookedFestival.date >= nextBooking &&
+    bookedFestival.date < nextBooking + route.length
+  const studioBlock =
+    breakUntil >= g.day
+      ? 'Repos jusqu’au J' + breakUntil + ' inclus'
+      : g.cash < cost
+        ? 'Budget insuffisant'
+        : a?.energy < effort
+          ? 'Énergie insuffisante'
+          : feat && g.dynasty?.breaks?.[feat] >= g.day
+            ? 'Invité au repos'
+            : feat && !invite && !available.some((t) => t.id === feat && t.energy >= 20)
+              ? 'Invité indisponible'
+              : !beat.rows.some((row) => row.some(Boolean))
+                ? 'Ajoute une note'
+                : ''
+  const blocked = !a || !!studioBlock
+  function publishTrack() {
+    if (blocked || !title.trim()) return
+    const before = g.cash,
+      audience = fans(g)
+    if (
+      act((s) => {
+        const result = E.publish(s, a.id, title, beat, album, promo, feat, invite, sides, album ? format : '')
+        H.get(s).covers[s.tracks[0].id] = cover
+        return result
+      })
+    ) {
+      const net = current.current.cash - before
+      setReceipt(
+        'Coût ' +
+          money(cost) +
+          ' · Solde ' +
+          (net >= 0 ? '+' : '') +
+          money(net) +
+          ' · +' +
+          fmt(fans(current.current) - audience) +
+          ' fans du label',
+      )
+      stop()
+      Last(current.current.tracks[0])
+      D('release')
+      Album(false)
+      Sides([])
+      Title('')
+      Feat('')
+      Promo(0)
+    }
+  }
   return (
     <div className={'app ' + (playing ? 'has-player' : '')}>
       {menu && <button className="shade" aria-label="Fermer le menu" onClick={() => M(false)} />}
@@ -1199,52 +1410,31 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                   <div className="hero-body">
                     <button className="mission-tag" onClick={() => go('Missions')}>
                       <Target />{' '}
-                      {goal
-                        ? 'Mission ' + String(mission + 1).padStart(2, '0') + ' / ' + goals.length
-                        : 'Carrière accomplie'}
+                      {expired
+                        ? 'Contrats terminés'
+                        : playingIntro
+                          ? 'Premiers pas · ' + (primaryGoal + 1) + '/3'
+                          : heroGoal
+                            ? 'Mission ' + String(heroMission + 1).padStart(2, '0') + ' / ' + goals.length
+                            : 'Carrière accomplie'}
                     </button>
-                    {mission < 9 ? (
+                    {heroMission < 9 || expired ? (
                       <h2>
-                        {heroText[0]}
+                        {headline[0]}
                         <br />
-                        <em>{heroText[1]}</em>
+                        <em>{headline[1]}</em>
                       </h2>
                     ) : (
                       <h2 className="later">
-                        {goal[0].split(' · ')[0]}
+                        {heroGoal[0].split(' · ')[0]}
                         <br />
                         <em>
-                          {short(goal[2](g))} / {short(goal[1])}
+                          {short(heroGoal[2](g))} / {short(heroGoal[1])}
                         </em>
                       </h2>
                     )}
-                    <button
-                      className="primary"
-                      onClick={() =>
-                        !goal
-                          ? go('Classement')
-                          : ready(mission)
-                            ? claim(mission)
-                            : goal[4] === 'Explorer'
-                              ? explore()
-                              : go(goal[4])
-                      }
-                    >
-                      {!goal
-                        ? 'Voir le classement'
-                        : ready(mission)
-                          ? 'Réclamer ' + money(goal[3])
-                          : [
-                              'Explorer les talents',
-                              'Entrer en studio',
-                              'Planifier une tournée',
-                              'Gérer mes artistes',
-                              'Créer un duo',
-                              'Produire un titre',
-                              'Réserver des dates',
-                              'Entrer en studio',
-                              'Voir le classement',
-                            ][mission] || goal[4]}
+                    <button className="primary" onClick={goNext}>
+                      {mainAction}
                       <ArrowRight />
                     </button>
                   </div>
@@ -1254,6 +1444,42 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                     {E.trend(g)}
                   </div>
                 </section>
+                {guidance}
+                {starting && scouting}
+                {rewards.length > 0 && (
+                  <button className="collect" onClick={() => act((s) => E.collectMissions(s, rewards))}>
+                    <Trophy />
+                    <span>
+                      {rewards.length === 1 ? goals[rewards[0]][0] : rewards.length + ' missions terminées'}
+                      <b>Récupérer {money(E.sum(rewards.map((i) => goals[i][3])))}</b>
+                    </span>
+                    <ArrowRight />
+                  </button>
+                )}
+                {morning?.day === g.day && (
+                  <details className="morning">
+                    <summary>
+                      Bilan du matin · {morning.net} · {morning.fans} fans
+                    </summary>
+                    <p>{morning.streams} écoutes · énergie récupérée pendant la nuit</p>
+                    {morning.notes.map((text, i) => (
+                      <p key={i}>{text}</p>
+                    ))}
+                  </details>
+                )}
+                {due.length > 0 && (
+                  <button className="dueLink" onClick={() => D('deadlines')}>
+                    <CalendarDays />
+                    <span>
+                      Avant ce soir · {due[0].title}
+                      {due.length > 1 ? ' (+' + (due.length - 1) + ')' : ''}
+                    </span>
+                    <ArrowRight />
+                  </button>
+                )}
+                {projectBar}
+                <RequestOverview g={g} go={go} />
+                <Campaign g={g} act={act} go={go} />
                 <div className="seasonNav">
                   <button onClick={() => go('Calendrier')}>
                     <CalendarDays />
@@ -1279,9 +1505,6 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                 {g.dynasty?.history[0]?.startsWith('J' + g.day + ' ·') && (
                   <p className="advice">{g.dynasty.history[0]}</p>
                 )}
-                <RequestOverview g={g} go={go} />
-                <Campaign g={g} act={act} go={go} />
-
                 <Hub g={g} go={go} />
                 {g.world?.bulletin && (
                   <button className="careerNotice" onClick={() => go('BeatFeed')}>
@@ -1295,31 +1518,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                     <Radio /> {deal.title} <ArrowRight />
                   </button>
                 )}
-                <div className="section-title">
-                  <h2>Talents du jour</h2>
-                  <div className="controls">
-                    <button
-                      aria-label="Précédents"
-                      className="round"
-                      onClick={() => F((offset + pool.length - 4 + pool.length * 4) % pool.length)}
-                    >
-                      <ChevronLeft />
-                    </button>
-                    <button
-                      aria-label="Suivants"
-                      className="round"
-                      onClick={() => F((offset + 4) % pool.length)}
-                    >
-                      <ChevronRight />
-                    </button>
-                    <button className="link" onClick={explore}>
-                      Tout voir <ArrowRight />
-                    </button>
-                  </div>
-                </div>
-                <div className="cards picks" key={offset + 'day' + g.day}>
-                  {picks.map((t) => card(t))}
-                </div>
+                {!starting && scouting}
                 <div className="split">
                   {rankings}
                   {log}
@@ -1333,6 +1532,20 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                 go={go}
                 portrait={(a) => <Portrait a={a} />}
                 id={thread}
+                prepare={(draft) => {
+                  if (draft.page) return go(draft.page, draft.artist)
+                  if (draft.city) {
+                    go('Tournées', draft.artist)
+                    V(0)
+                    TicketPrice(100)
+                    R([draft.city])
+                  } else if (draft.partner) {
+                    go('Studio', draft.artist)
+                    Album(false)
+                    Promo(0)
+                    Feat(draft.partner)
+                  }
+                }}
                 open={openThread}
                 save={(fn) => {
                   const next = structuredClone(current.current)
@@ -1347,6 +1560,12 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
             {page === 'Live Tour' && <LiveTour g={g} act={act} go={go} />}
             {page === 'Explorer' && (
               <>
+                {starting && (
+                  <p className="introHint">
+                    Écoute une démo, puis touche le portrait de ton choix. Le chiffre étoilé indique le
+                    potentiel sur 100.
+                  </p>
+                )}
                 {g.day > 30 && (
                   <details className="panel bureau" open>
                     <summary>Nouvelle génération · saison {I.season(g.day)}</summary>
@@ -1446,6 +1665,16 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
             {page === 'Artistes' &&
               (a ? (
                 <>
+                  {practice && active(g, a) && (
+                    <div className="introHint">
+                      <div>
+                        <small>Étape 2 · Premier single</small>La boucle de {a.name} est prête.
+                      </div>
+                      <button className="primary" onClick={() => go('Studio', a.id)}>
+                        Entrer en studio <ArrowRight />
+                      </button>
+                    </div>
+                  )}
                   <div className="artist-tabs">
                     {g.team.map((t) => (
                       <button key={t.id} aria-pressed={a.id === t.id} onClick={() => select(t.id)}>
@@ -1583,318 +1812,347 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
               <>
                 {activeSelect}
                 {a && active(g, a) ? (
-                  <div className="studioLayout">
-                    <section className="panel sequencer">
-                      <div className="row">
-                        <h3>Beatmaker</h3>
+                  <>
+                    {practice && !album && !feat && !promo && (
+                      <section className="starterTrack">
+                        <small>Premier single · {a.name}</small>
+                        <h3>Ta démo est prête</h3>
+                        <p>Tu peux publier cette version ou modifier le beat et la pochette plus bas.</p>
+                        <div>
+                          <input
+                            maxLength={48}
+                            aria-label="Titre du premier single"
+                            placeholder="Nom du morceau"
+                            value={title}
+                            onChange={(e) => Title(e.target.value)}
+                          />
+                          <button className="secondary" onClick={() => Title(suggestTitle(g, a.id, title))}>
+                            <Sparkles />
+                            Idée de titre
+                          </button>
+                        </div>
+                        <p>30 d’énergie · Sans promo · Budget après frais {money(g.cash - cost)}</p>
+                        <div>
+                          <button className="secondary" onClick={() => listen(a, undefined, true)}>
+                            {playing?.id === 'studio' ? (
+                              <>
+                                <Pause />
+                                Pause
+                              </>
+                            ) : (
+                              <>
+                                <Play />
+                                Écouter
+                              </>
+                            )}
+                          </button>
+                          <button
+                            className="primary"
+                            disabled={!title.trim() || blocked}
+                            onClick={publishTrack}
+                          >
+                            {studioBlock || 'Publier · ' + money(cost)}
+                          </button>
+                        </div>
+                      </section>
+                    )}
+                    <div className="studioLayout">
+                      <section className="panel sequencer">
+                        <div className="row">
+                          <h3>Beatmaker</h3>
+                          <button
+                            className="link"
+                            title="Générer une nouvelle boucle"
+                            onClick={() => setBeat(audio.demoFor(a))}
+                          >
+                            <Shuffle /> Variante
+                          </button>
+                          <button
+                            className="round"
+                            title="Réinitialiser la boucle"
+                            onClick={() => setBeat(beatFor(a.name, a.genre, a.bio, a.country))}
+                          >
+                            <RotateCcw />
+                          </button>
+                        </div>
+                        <p>{beat.style} · Active les cases pour composer une boucle de 16 pas.</p>
+                        <div className="row transport">
+                          <button className="primary" onClick={() => listen(a, undefined, true)}>
+                            {playing?.id === 'studio' ? (
+                              <>
+                                <Pause />
+                                Pause
+                              </>
+                            ) : (
+                              <>
+                                <Play />
+                                Écouter
+                              </>
+                            )}
+                          </button>
+                          <input
+                            aria-label="Tempo"
+                            type="range"
+                            min="65"
+                            max="180"
+                            value={beat.bpm}
+                            onChange={(e) => setBeat({ ...beat, bpm: +e.target.value })}
+                          />
+                          <b>{beat.bpm} BPM</b>
+                        </div>
+                        <div className="row pitch">
+                          <small>Tonalité</small>
+                          <button
+                            className="round"
+                            aria-label="Baisser d’un demi-ton"
+                            onClick={() => setBeat({ ...beat, key: (beat.key + 11) % 12 })}
+                          >
+                            −
+                          </button>
+                          <b>
+                            {
+                              [
+                                'Do',
+                                'Do ♯',
+                                'Ré',
+                                'Mi ♭',
+                                'Mi',
+                                'Fa',
+                                'Fa ♯',
+                                'Sol',
+                                'La ♭',
+                                'La',
+                                'Si ♭',
+                                'Si',
+                              ][beat.key]
+                            }
+                          </b>
+                          <button
+                            className="round"
+                            aria-label="Monter d’un demi-ton"
+                            onClick={() => setBeat({ ...beat, key: (beat.key + 1) % 12 })}
+                          >
+                            +
+                          </button>
+                        </div>
+                        {beat.rows.map((row, i) => (
+                          <div className="seq-row" key={i}>
+                            <small>{audio.lanes[i]}</small>
+                            <div className="pads">
+                              {row.map((v, k) => (
+                                <button
+                                  key={k}
+                                  data-tick={k}
+                                  aria-label={audio.lanes[i] + ' ' + (k + 1)}
+                                  aria-pressed={v}
+                                  onClick={() => {
+                                    const b = structuredClone(beat)
+                                    b.rows[i][k] = !v
+                                    setBeat(b)
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                        <Mix beat={beat} />
+                        <p className="advice">
+                          {a.genre === E.trend(g) ? 'Style en tendance · +9 de qualité. ' : ''}
+                          {g.promo > 0 ? 'Bonus rythme · +' + g.promo + ' % de portée. ' : ''}La composition
+                          apporte {I.songwriting(beat).total * 2}/20 points de qualité.
+                          {projectRank(g, 'studio') > 0 &&
+                            ' Projets studio · +' + projectRank(g, 'studio') + '.'}
+                        </p>
+                      </section>
+                      <section className="panel">
+                        <h3>Nouvelle sortie</h3>
+                        <label>
+                          Titre
+                          <input
+                            maxLength={48}
+                            value={title}
+                            onChange={(e) => Title(e.target.value)}
+                            placeholder="Nom du morceau"
+                          />
+                        </label>
+                        <div className="switch formats">
+                          <button aria-pressed={!album} onClick={() => Album(false)}>
+                            Single
+                          </button>
+                          {['EP', 'Album', 'Mixtape'].map((f) => (
+                            <button
+                              key={f}
+                              aria-pressed={album && format === f}
+                              onClick={() => {
+                                Album(true)
+                                Format(f)
+                                if (!sides.length || format !== f)
+                                  Sides(
+                                    I.sides(beat, title || g.tracks.length + 1 + ' · ' + a.name).slice(
+                                      0,
+                                      f === 'EP' ? 2 : 6,
+                                    ),
+                                  )
+                              }}
+                            >
+                              {f}
+                            </button>
+                          ))}
+                        </div>
+                        {album && (
+                          <p>
+                            {format === 'EP'
+                              ? '3 à 6 pistes'
+                              : format === 'Mixtape'
+                                ? '3 à 20 pistes · diffusion offerte, aucune recette de lancement ou d’écoute directe.'
+                                : '7 à 20 pistes'}
+                          </p>
+                        )}
+                        {g.tracks.some((t) => t.artist === a.id) && (
+                          <details className="covers">
+                            <summary>Reprendre un morceau du catalogue</summary>
+                            <p>
+                              Une nouvelle version conserve la mélodie. Les invités doivent être réengagés.
+                            </p>
+                            {g.tracks
+                              .filter((t) => t.artist === a.id)
+                              .map((t) => (
+                                <div key={t.id} className="hitRow">
+                                  <div>{t.name}</div>
+                                  {['Remix', 'Acoustique', 'Deluxe'].map((f, i) => (
+                                    <button
+                                      className="link"
+                                      key={f}
+                                      onClick={() => {
+                                        const b = structuredClone(t.beat)
+                                        delete b.duet
+                                        if (!i) {
+                                          b.bpm = Math.min(180, b.bpm + 12)
+                                          b.rows[2] = b.rows[2].map((v, j) => j % 2 === 0 || v)
+                                        }
+                                        if (i === 1) {
+                                          b.bpm = Math.max(65, b.bpm - 15)
+                                          b.rows[2].fill(false)
+                                          b.rows[0] = b.rows[0].map((v, j) => v && j % 4 === 0)
+                                        }
+                                        const name = t.name.slice(0, 32) + ' · ' + f
+                                        setBeat(b)
+                                        Title(name)
+                                        Feat('')
+                                        Album(i === 2)
+                                        Format(i === 2 ? 'Album' : '')
+                                        Sides(i === 2 ? I.sides(b, name) : [])
+                                      }}
+                                    >
+                                      {f}
+                                    </button>
+                                  ))}
+                                </div>
+                              ))}
+                          </details>
+                        )}
+                        <Campaign g={g} act={act} go={go} id={a.id} />
+                        <CoverStudio name={title} artist={a.name} n={cover} set={Cover} />
+                        {album && (
+                          <Tracklist
+                            format={format}
+                            title={title}
+                            beat={beat}
+                            sides={sides}
+                            set={Sides}
+                            listen={(song) =>
+                              listen(a, {
+                                id: 'draft' + song.name,
+                                beat: song.beat,
+                                name: song.name,
+                              } as Track)
+                            }
+                          />
+                        )}
+                        <label>
+                          Collaboration
+                          <select value={feat} onChange={(e) => Feat(e.target.value)}>
+                            <option value="">Solo</option>
+                            {invite && (
+                              <option value={invite.id}>{guests.get(invite.id)?.name} · Invité</option>
+                            )}
+                            {available
+                              .filter((t) => t.id !== a.id)
+                              .map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.name} · {t.energy} %
+                                </option>
+                              ))}
+                          </select>
+                        </label>
                         <button
-                          className="link"
-                          title="Générer une nouvelle boucle"
-                          onClick={() => setBeat(audio.demoFor(a))}
+                          className="bookingFeat"
+                          onClick={() => {
+                            stop()
+                            setStarter(undefined)
+                            D('guest')
+                          }}
                         >
-                          <Shuffle /> Variante
-                        </button>
-                        <button
-                          className="round"
-                          title="Réinitialiser la boucle"
-                          onClick={() => setBeat(beatFor(a.name, a.genre, a.bio, a.country))}
-                        >
-                          <RotateCcw />
-                        </button>
-                      </div>
-                      <p>{beat.style} · Active les cases pour composer une boucle de 16 pas.</p>
-                      <div className="row transport">
-                        <button className="primary" onClick={() => listen(a, undefined, true)}>
-                          {playing?.id === 'studio' ? (
+                          {invite ? (
                             <>
-                              <Pause />
-                              Pause
+                              <Portrait a={guests.get(invite.id)!} />
+                              <div>
+                                Renégocier le feat
+                                <p>
+                                  {money(invite.fee)} + {invite.royalty} %
+                                </p>
+                              </div>
                             </>
                           ) : (
                             <>
-                              <Play />
-                              Écouter
+                              <MicVocal />
+                              Inviter un artiste externe
+                            </>
+                          )}{' '}
+                          <ArrowRight />
+                        </button>
+                        <label>
+                          Promotion
+                          <select value={promo} onChange={(e) => Promo(+e.target.value)}>
+                            <option value="0">Organique · Gratuit</option>
+                            <option value="15000">Réseaux · 15 000 €</option>
+                            <option value="40000">Campagne nationale · 40 000 €</option>
+                          </select>
+                        </label>
+                        <p>
+                          {feat && (guests.get(feat) || g.team.find((t) => t.id === feat)) && (
+                            <>
+                              {Dyn.group(g, a.id, feat)} Alchimie ·{' '}
+                              {Social.chemistry(g, a, g.team.find((t) => t.id === feat) || guests.get(feat)!)}{' '}
+                              %
+                              <br />
                             </>
                           )}
-                        </button>
-                        <input
-                          aria-label="Tempo"
-                          type="range"
-                          min="65"
-                          max="180"
-                          value={beat.bpm}
-                          onChange={(e) => setBeat({ ...beat, bpm: +e.target.value })}
-                        />
-                        <b>{beat.bpm} BPM</b>
-                      </div>
-                      <div className="row pitch">
-                        <small>Tonalité</small>
-                        <button
-                          className="round"
-                          aria-label="Baisser d’un demi-ton"
-                          onClick={() => setBeat({ ...beat, key: (beat.key + 11) % 12 })}
-                        >
-                          −
-                        </button>
-                        <b>
-                          {
-                            [
-                              'Do',
-                              'Do ♯',
-                              'Ré',
-                              'Mi ♭',
-                              'Mi',
-                              'Fa',
-                              'Fa ♯',
-                              'Sol',
-                              'La ♭',
-                              'La',
-                              'Si ♭',
-                              'Si',
-                            ][beat.key]
-                          }
-                        </b>
-                        <button
-                          className="round"
-                          aria-label="Monter d’un demi-ton"
-                          onClick={() => setBeat({ ...beat, key: (beat.key + 1) % 12 })}
-                        >
-                          +
-                        </button>
-                      </div>
-                      {beat.rows.map((row, i) => (
-                        <div className="seq-row" key={i}>
-                          <small>{audio.lanes[i]}</small>
-                          <div className="pads">
-                            {row.map((v, k) => (
-                              <button
-                                key={k}
-                                data-tick={k}
-                                aria-label={audio.lanes[i] + ' ' + (k + 1)}
-                                aria-pressed={v}
-                                onClick={() => {
-                                  const b = structuredClone(beat)
-                                  b.rows[i][k] = !v
-                                  setBeat(b)
-                                }}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                      <Mix beat={beat} />
-                      <p className="advice">
-                        {a.genre === E.trend(g) ? 'Style en tendance · +9 de qualité. ' : ''}
-                        {g.promo > 0 ? 'Bonus rythme · +' + g.promo + ' % de portée. ' : ''}La composition
-                        compte pour 20 points. Total actuel : {beat.rows.flat().filter(Boolean).length}.
-                      </p>
-                    </section>
-                    <section className="panel">
-                      <h3>Nouvelle sortie</h3>
-                      <label>
-                        Titre
-                        <input
-                          maxLength={48}
-                          value={title}
-                          onChange={(e) => Title(e.target.value)}
-                          placeholder="Nom du morceau"
-                        />
-                      </label>
-                      <div className="switch formats">
-                        <button aria-pressed={!album} onClick={() => Album(false)}>
-                          Single
-                        </button>
-                        {['EP', 'Album', 'Mixtape'].map((f) => (
-                          <button
-                            key={f}
-                            aria-pressed={album && format === f}
-                            onClick={() => {
-                              Album(true)
-                              Format(f)
-                              if (!sides.length || format !== f)
-                                Sides(
-                                  I.sides(beat, title || g.tracks.length + 1 + ' · ' + a.name).slice(
-                                    0,
-                                    f === 'EP' ? 2 : 6,
-                                  ),
-                                )
-                            }}
-                          >
-                            {f}
-                          </button>
-                        ))}
-                      </div>
-                      {album && (
-                        <p>
-                          {format === 'EP'
-                            ? '3 à 6 pistes'
-                            : format === 'Mixtape'
-                              ? '3 à 20 pistes · diffusion offerte, aucune recette de lancement ou d’écoute directe.'
-                              : '7 à 20 pistes'}
+                          Énergie requise · {album ? (format === 'Album' ? 60 : 45) : 30} %{' '}
+                          {feat && !invite ? ' + 20 % pour le duo' : ''}
                         </p>
-                      )}
-                      {g.tracks.some((t) => t.artist === a.id) && (
-                        <details className="covers">
-                          <summary>Reprendre un morceau du catalogue</summary>
-                          <p>Une nouvelle version conserve la mélodie. Les invités doivent être réengagés.</p>
-                          {g.tracks
-                            .filter((t) => t.artist === a.id)
-                            .map((t) => (
-                              <div key={t.id} className="hitRow">
-                                <div>{t.name}</div>
-                                {['Remix', 'Acoustique', 'Deluxe'].map((f, i) => (
-                                  <button
-                                    className="link"
-                                    key={f}
-                                    onClick={() => {
-                                      const b = structuredClone(t.beat)
-                                      delete b.duet
-                                      if (!i) {
-                                        b.bpm = Math.min(180, b.bpm + 12)
-                                        b.rows[2] = b.rows[2].map((v, j) => j % 2 === 0 || v)
-                                      }
-                                      if (i === 1) {
-                                        b.bpm = Math.max(65, b.bpm - 15)
-                                        b.rows[2].fill(false)
-                                        b.rows[0] = b.rows[0].map((v, j) => v && j % 4 === 0)
-                                      }
-                                      const name = t.name.slice(0, 32) + ' · ' + f
-                                      setBeat(b)
-                                      Title(name)
-                                      Feat('')
-                                      Album(i === 2)
-                                      Format(i === 2 ? 'Album' : '')
-                                      Sides(i === 2 ? I.sides(b, name) : [])
-                                    }}
-                                  >
-                                    {f}
-                                  </button>
-                                ))}
-                              </div>
-                            ))}
-                        </details>
-                      )}
-                      <Campaign g={g} act={act} go={go} id={a.id} />
-                      <CoverStudio name={title} artist={a.name} n={cover} set={Cover} />
-                      {album && (
-                        <Tracklist
-                          format={format}
-                          title={title}
-                          beat={beat}
-                          sides={sides}
-                          set={Sides}
-                          listen={(song) =>
-                            listen(a, { id: 'draft' + song.name, beat: song.beat, name: song.name } as Track)
-                          }
-                        />
-                      )}
-                      <label>
-                        Collaboration
-                        <select value={feat} onChange={(e) => Feat(e.target.value)}>
-                          <option value="">Solo</option>
-                          {invite && (
-                            <option value={invite.id}>{guests.get(invite.id)?.name} · Invité</option>
+                        <p className="studioSpend">
+                          Après frais · {money(g.cash - cost)} avant recettes
+                          <br />
+                          Artiste · {a.energy} → {Math.max(0, a.energy - effort)} énergie avant les bonus
+                          {feat && projectRank(g, 'duo') > 0 && (
+                            <>
+                              <br />
+                              Projets duo · +{projectRank(g, 'duo') * 6} % au lancement
+                            </>
                           )}
-                          {available
-                            .filter((t) => t.id !== a.id)
-                            .map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {t.name} · {t.energy} %
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                      <button
-                        className="bookingFeat"
-                        onClick={() => {
-                          stop()
-                          setStarter(undefined)
-                          D('guest')
-                        }}
-                      >
-                        {invite ? (
-                          <>
-                            <Portrait a={guests.get(invite.id)!} />
-                            <div>
-                              Renégocier le feat
-                              <p>
-                                {money(invite.fee)} + {invite.royalty} %
-                              </p>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <MicVocal />
-                            Inviter un artiste externe
-                          </>
-                        )}{' '}
-                        <ArrowRight />
-                      </button>
-                      <label>
-                        Promotion
-                        <select value={promo} onChange={(e) => Promo(+e.target.value)}>
-                          <option value="0">Organique · Gratuit</option>
-                          <option value="15000">Réseaux · 15 000 €</option>
-                          <option value="40000">Campagne nationale · 40 000 €</option>
-                        </select>
-                      </label>
-                      <p>
-                        {feat && (guests.get(feat) || g.team.find((t) => t.id === feat)) && (
-                          <>
-                            {Dyn.group(g, a.id, feat)} Alchimie ·{' '}
-                            {Social.chemistry(g, a, g.team.find((t) => t.id === feat) || guests.get(feat)!)} %
-                            <br />
-                          </>
-                        )}
-                        Énergie requise · {album ? (format === 'Album' ? 60 : 45) : 30} %{' '}
-                        {feat && !invite ? ' + 20 % pour le duo' : ''}
-                      </p>
-                      <button
-                        className="primary full"
-                        disabled={
-                          !title.trim() ||
-                          (!!feat && !invite && !available.some((t) => t.id === feat && t.energy >= 20)) ||
-                          g.cash < cost ||
-                          a.energy < (album ? (format === 'Album' ? 60 : 45) : 30)
-                        }
-                        onClick={() => {
-                          if (
-                            act((s) => {
-                              const result = E.publish(
-                                s,
-                                a.id,
-                                title,
-                                beat,
-                                album,
-                                promo,
-                                feat,
-                                invite,
-                                sides,
-                                album ? format : '',
-                              )
-                              H.get(s).covers[s.tracks[0].id] = cover
-                              return result
-                            })
-                          ) {
-                            stop()
-                            Last(current.current.tracks[0])
-                            D('release')
-                            Album(false)
-                            Sides([])
-                            Title('')
-                            Feat('')
-                            Promo(0)
-                          }
-                        }}
-                      >
-                        {g.cash < cost
-                          ? 'Budget insuffisant'
-                          : a.energy < (album ? (format === 'Album' ? 60 : 45) : 30)
-                            ? 'Énergie insuffisante'
-                            : 'Publier · ' + money(cost)}
-                      </button>
-                    </section>
-                  </div>
+                        </p>
+                        <button
+                          className="primary full"
+                          disabled={!title.trim() || blocked}
+                          onClick={publishTrack}
+                        >
+                          {studioBlock ||
+                            (!title.trim() ? 'Donne un titre au morceau' : 'Publier · ' + money(cost))}
+                        </button>
+                      </section>
+                    </div>
+                  </>
                 ) : (
                   empty
                 )}
@@ -1945,6 +2203,19 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                           <option value={120}>Premium · +20 %</option>
                         </select>
                       </label>
+                      {!!route.length && (
+                        <p className="advice">
+                          J{nextBooking} à J{nextBooking + route.length - 1} · contrat jusqu’au J{a.until}
+                          <br />
+                          {overrun
+                            ? 'Retire une ville ou choisis un autre artiste.'
+                            : overlap
+                              ? 'Un festival occupe déjà une date.'
+                              : 'Frais payés maintenant, recettes le jour de chaque concert.'}
+                          {projectRank(g, 'stage') > 0 &&
+                            ' Bonus scène inclus · +' + 4 * projectRank(g, 'stage') + ' %.'}
+                        </p>
+                      )}
                       {dates.map((v, i) => (
                         <div className="hitRow" key={i}>
                           <div>
@@ -1962,12 +2233,18 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                       </div>
                       <button
                         className="primary full"
-                        disabled={!route.length || routeCost > g.cash}
+                        disabled={!route.length || routeCost > g.cash || overrun || overlap}
                         onClick={() => {
                           if (act((s) => E.book(s, a.id, route, venue, ticket))) R([])
                         }}
                       >
-                        Réserver · {money(routeCost)}
+                        {overrun
+                          ? 'Contrat trop court'
+                          : overlap
+                            ? 'Festival déjà réservé'
+                            : routeCost > g.cash
+                              ? 'Budget insuffisant'
+                              : 'Réserver · ' + money(routeCost)}
                       </button>
                     </section>
                     <section className="panel">
@@ -2036,6 +2313,8 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
             {page === 'Missions' && (
               <>
                 <Hub g={g} go={go} />
+                {projectBar}
+                <ProjectHistory g={g} />
                 <div className="section-title">
                   <h3>
                     Objectifs · {g.goals.length}/{goals.length}
@@ -2396,6 +2675,30 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
               D('')
             }}
           >
+            {modal === 'project' && <ProjectPicker g={g} act={act} selected={a?.id} close={() => D('')} />}
+            {modal === 'deadlines' && (
+              <section className="closing">
+                <small>Fin du jour {g.day}</small>
+                <h2>Avant de passer à demain</h2>
+                {due.map((x, i) => (
+                  <button key={i} onClick={() => go(x.page, x.id)}>
+                    <span>
+                      <b>{x.title}</b>
+                      <span>{x.why}</span>
+                    </span>
+                    <ArrowRight />
+                  </button>
+                ))}
+                <label>
+                  <input type="checkbox" checked={!remind} onChange={(e) => remindMe(!e.target.checked)} />
+                  Ne plus prévenir pendant cette session
+                </label>
+                <button className="primary full" onClick={endDay}>
+                  Passer quand même au J{g.day + 1}
+                  <FastForward />
+                </button>
+              </section>
+            )}
             {modal === 'guest' && a && (
               <Guests
                 g={g}
@@ -2475,10 +2778,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
               <>
                 <small>Beat Hunter · Guide</small>
                 <h2>À toi de jouer</h2>
-                <p>
-                  Tu diriges un label indépendant avec 500 000 € de départ. Clique sur son nom pour le
-                  personnaliser.
-                </p>
+                <p>Tu diriges un label indépendant. Clique sur son nom pour le personnaliser.</p>
                 <h3>01 · Repère un talent</h3>
                 <p>
                   Chaque écoute crée une nouvelle démo instrumentale selon le style de l’artiste. Appuie sur
@@ -2500,6 +2800,16 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                   Choisis Live Tour pour jouer sur huit scènes. Chaque étoile améliore les recettes des
                   prochaines tournées. Les artistes débloquent aussi leur spécialité au niveau 2.
                 </p>
+                <h3>04 · Construis ton identité</h3>
+                <p>
+                  Après un premier titre, choisis un projet sur l’accueil. Les sept jours incluent le jour de
+                  départ. Au quatrième jour, discute du partenariat avec ton artiste. Les niveaux acquis
+                  restent au label. Retrouve les bilans dans Missions.
+                </p>
+                <p>
+                  Dans Messages, demande « On fait quoi ? » à Inès pour obtenir un conseil gratuit lié à ta
+                  partie, même sans modèle IA.
+                </p>
                 <button className="primary full" onClick={() => go('Missions')}>
                   Voir les missions
                 </button>
@@ -2517,6 +2827,7 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                   en ligne
                 </small>
                 <h2>{last.name}</h2>
+                <p className="receipt">{receipt}</p>
                 <div className="stats">
                   <div>
                     <small>Qualité</small>
@@ -2539,6 +2850,14 @@ function App({ recoveryNotice = '', recovered }: { recoveryNotice?: string; reco
                   }}
                 >
                   Écouter <Play />
+                </button>
+                {shows(g) < 2 && (
+                  <button className="secondary full" onClick={() => go('Tournées', last.artist)}>
+                    Préparer mes concerts <Ticket />
+                  </button>
+                )}
+                <button className="secondary full" onClick={() => go('Accueil')}>
+                  Retour au label <ArrowRight />
                 </button>
                 <button className="secondary full" onClick={() => go('Live Tour')}>
                   Jouer ce titre en live <Gamepad2 />

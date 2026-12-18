@@ -5,6 +5,8 @@ import { artists } from './roster'
 import { context } from './persona'
 import { manager, tourManager, rivalId, push } from './dialogue'
 async function main() {
+  if (process.env.ALLOW_LIVE_CHECK !== 'true')
+    throw Error('Test distant désactivé. Utilise npm test -- --run.')
   if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_AI_TOKEN)
     throw Error('Accès Workers AI absent. Aucun appel effectué.')
   const g = fresh('Studio témoin')

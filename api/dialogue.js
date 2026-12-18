@@ -1,3 +1,4 @@
+import { quotaConfigured, reserveQuota } from '../quota-client.mjs'
 import { directions, cleanLine } from '../voiceRules.js'
 const buckets = new Map()
 function admit(ip) {
@@ -32,7 +33,7 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store')
   const account = process.env.CLOUDFLARE_ACCOUNT_ID
   const token = process.env.CLOUDFLARE_AI_TOKEN
-  const enabled = !!token && /^[a-f0-9]{32}$/i.test(account || '')
+  const enabled = quotaConfigured() && !!token && /^[a-f0-9]{32}$/i.test(account || '')
   const end = (status, body = {}) => res.status(status).json(body)
   if (req.method === 'GET') return end(200, { enabled })
   if (req.method !== 'POST') return end(405)
@@ -51,6 +52,8 @@ export default async function handler(req, res) {
     const content = JSON.stringify(data)
     if (Buffer.byteLength(content) > 9500) return end(413)
     if (!admit(req.headers['x-real-ip'] || req.socket?.remoteAddress || 'unknown')) return end(429)
+    const quota = await reserveQuota()
+    if (quota !== 204) return end(quota)
     const result = await fetch(
       'https://api.cloudflare.com/client/v4/accounts/' + account + '/ai/v1/chat/completions',
       {
@@ -67,7 +70,7 @@ export default async function handler(req, res) {
           chat_template_kwargs: { enable_thinking: false },
           stream: false,
         }),
-        signal: AbortSignal.timeout(11000),
+        signal: AbortSignal.timeout(8000),
         redirect: 'error',
       },
     )
